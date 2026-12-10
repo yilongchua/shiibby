@@ -1,0 +1,514 @@
+import CoreGraphics
+
+/// Pure behavior state machine (wireframes §2–§3). No AppKit: the controller
+/// feeds context flags + input events and consumes events/positions each tick.
+/// Constants are the ones mined from desktop-pet-dog / clawd-on-desk analysis.
+
+struct BehaviorFSMContext {
+    var screenBounds: CGRect        // walkable area, y-up (feet rest on bounds.minY)
+    var statusItemX: CGFloat?       // live menu-bar x for the exit animation
+    var screenTop: CGFloat = 0
+    var walksEnabled: Bool = true
+    var focusSuppressed: Bool = false   // typing / fullscreen / media frontmost
+}
+
+enum OneShotBehavior: Equatable {
+    case cute, wave, jump, review, expectant
+
+    var duration: CGFloat {
+        switch self {
+        case .cute: return 2.0
+        case .wave: return 1.5
+        case .jump: return 1.0
+        case .review: return 3.0
+        case .expectant: return 1.2
+        }
+    }
+}
+
+enum Behavior: Equatable {
+    case idle
+    case walk
+    case oneShot(OneShotBehavior)
+    case dragging
+    case airborne
+    case settle
+    case menuBarRun
+    case menuBarRise(progress: CGFloat)
+    case menuBarFall
+    case hidden
+    case focusHidden
+    case cornerParked
+    /// Edge-hide (REQ-BEH-04): retreated to a screen edge leaving a 24 px peek.
+    case edgeHide(side: EdgeSide)
+    /// ~0.8 s hop-back emergence from an edge peek back to idle.
+    case edgeEmerge(progress: CGFloat)
+
+    enum EdgeSide: Equatable { case left, right }
+}
+
+enum FSMEvent: Equatable {
+    case walkStarted(targetX: CGFloat)
+    case behaviorEnded
+    case petted
+    case clicked
+    case landed(impactSpeed: CGFloat, squash: CGFloat)
+    case reachedMenuBar
+    case hideCompleted
+    case fallStarted
+    case showCompleted
+    case focusSuppressed
+    case focusRestored
+    case cornerParked
+    case edgeHideStarted(side: Behavior.EdgeSide)
+    case edgeEmergeStarted
+}
+
+struct BehaviorFSM {
+    // Documented constants (wireframes §2–§3, §9).
+    static let walkSpeed: CGFloat = 42          // px/s
+    static let runSpeed: CGFloat = 63           // 1.5 × walk — menu-bar exit run
+    static let petCooldown: CGFloat = 12        // s between hover-pet reactions
+    static let cornerHideAfter: CGFloat = 300   // s of idle before corner parking
+    static let riseDuration: CGFloat = 0.4      // menu-bar shrink-and-rise
+    static let settleDuration: CGFloat = 0.3    // post-landing squash recovery
+    static let walkTargetRange: ClosedRange<CGFloat> = 140...360
+    static let idleBeforeWalkRange: ClosedRange<CGFloat> = 8...25
+    // REQ-BEH-04 edge-hide chain.
+    static let edgeWaitAfter: CGFloat = 300     // s ignored at corner → edge hide
+    static let edgePeekWidth: CGFloat = 24      // px of dog left visible at edge
+    static let emergeDuration: CGFloat = 0.8    // s hop-back emergence
+    static let emergeHopIn: CGFloat = 150       // px inward on emergence
+
+    // MARK: state
+
+    private(set) var behavior: Behavior = .idle
+    private(set) var x: CGFloat = 0
+    private(set) var y: CGFloat = 0             // feet height above floor (0 = grounded)
+    private(set) var facingRight = true
+    /// Visual squash 0...1 (1 = fully squashed) — controller maps to scaleY.
+    private(set) var squash: CGFloat = 0
+    /// 0...1 shrink for the menu-bar rise (scale = 1 - 0.8 * riseProgress).
+    private(set) var riseProgress: CGFloat = 0
+
+    private var behaviorTime: CGFloat = 0
+    private var idleWait: CGFloat = 0
+    private var nextWalkIn: CGFloat
+    private var petReadyIn: CGFloat = 0
+    private var cornerWait: CGFloat = BehaviorFSM.cornerHideAfter
+    private var edgeWait: CGFloat = BehaviorFSM.edgeWaitAfter
+    private var walkTarget: CGFloat = 0
+    private var cornerReached = false
+    private var airBody: ThrowPhysics.Body?
+    private var edgeEmergeFired = false
+    private var edgeEmergeFrom: CGFloat = 0
+    private var edgeEmergeTo: CGFloat = 0
+    private var rng: () -> CGFloat
+
+    init(x: CGFloat, y: CGFloat = 0, rng: @escaping () -> CGFloat = { CGFloat.random(in: 0..<1) }) {
+        self.x = x
+        self.y = y
+        self.rng = rng
+        self.nextWalkIn = Self.rollIdleBeforeWalk(rng)
+    }
+
+    // MARK: pure helpers (testable without ticking)
+
+    /// Wireframes §3 rest roll after each behavior ends:
+    /// 88% idle, 7% cute, 4% wave, 1% review.
+    static func restRoll(_ r: CGFloat) -> Behavior {
+        if r < 0.88 { return .idle }
+        if r < 0.95 { return .oneShot(.cute) }
+        if r < 0.99 { return .oneShot(.wave) }
+        return .oneShot(.review)
+    }
+
+    static func rollIdleBeforeWalk(_ rng: () -> CGFloat) -> CGFloat {
+        idleBeforeWalkRange.lowerBound + rng() * (idleBeforeWalkRange.upperBound - idleBeforeWalkRange.lowerBound)
+    }
+
+    static func rollWalkTarget(from x: CGFloat, bounds: CGRect, rng: () -> CGFloat) -> CGFloat {
+        let dist = walkTargetRange.lowerBound + rng() * (walkTargetRange.upperBound - walkTargetRange.lowerBound)
+        let dir: CGFloat = rng() < 0.5 ? -1 : 1
+        var target = x + dir * dist
+        // Steer back toward the middle when close to an edge.
+        if target < bounds.minX + 40 { target = x + abs(dist) }
+        if target > bounds.maxX - 40 { target = x - abs(dist) }
+        return min(max(target, bounds.minX + 20), bounds.maxX - 20)
+    }
+
+    /// Animation the controller should render for the current behavior.
+    var animationHint: String {
+        switch behavior {
+        case .idle, .cornerParked, .edgeHide: return "idle"
+        case .walk: return "walk"
+        case .oneShot(let o):
+            switch o {
+            case .cute: return "cute"
+            case .wave: return "wave"
+            case .jump: return "jump"
+            case .review: return "review"
+            case .expectant: return "expectant"
+            }
+        case .dragging: return "dragged"
+        case .airborne, .menuBarFall: return "falling"
+        case .settle: return "landed"
+        case .menuBarRun: return "run"
+        case .menuBarRise: return "rising"
+        case .edgeEmerge: return "jump"
+        case .hidden, .focusHidden: return "hidden"
+        }
+    }
+
+    // MARK: input events
+
+    /// Hover-pet reaction (≥84 px sweeps feed PettingDetector; this applies the
+    /// 12 s cooldown + expectant one-shot). Returns true when the reaction fired.
+    @discardableResult
+    mutating func handlePet() -> Bool {
+        guard petReadyIn <= 0 else { return false }
+        switch behavior {
+        case .idle, .cornerParked, .walk, .edgeHide:
+            break
+        default:
+            return false
+        }
+        petReadyIn = BehaviorFSM.petCooldown
+        cornerWait = BehaviorFSM.cornerHideAfter
+        edgeWait = BehaviorFSM.edgeWaitAfter
+        if case .edgeHide = behavior {
+            // Petting the 24 px peek also triggers the hop-back emergence.
+            beginEdgeEmerge()
+            return true
+        }
+        behavior = .oneShot(.expectant)
+        behaviorTime = 0
+        return true
+    }
+
+    /// Hover over the edge peek → ~0.8 s hop-back emergence (REQ-BEH-04).
+    /// Returns true when the emergence started.
+    @discardableResult
+    mutating func handleEdgePeekHover() -> Bool {
+        guard case .edgeHide = behavior else { return false }
+        beginEdgeEmerge()
+        return true
+    }
+
+    private mutating func beginEdgeEmerge() {
+        edgeEmergeFired = false
+        // Hop inward from the peek by emergeHopIn px (direction: away from
+        // whichever edge we're tucked against).
+        edgeEmergeFrom = x
+        if case .edgeHide(let side) = behavior {
+            edgeEmergeTo = side == .left
+                ? x + BehaviorFSM.emergeHopIn
+                : x - BehaviorFSM.emergeHopIn
+        } else {
+            edgeEmergeTo = x
+        }
+        behavior = .edgeEmerge(progress: 0)
+        behaviorTime = 0
+        cornerWait = BehaviorFSM.cornerHideAfter
+        edgeWait = BehaviorFSM.edgeWaitAfter
+    }
+
+    /// Click reaction: quick wave.
+    @discardableResult
+    mutating func handleClick() -> Bool {
+        switch behavior {
+        case .idle, .cornerParked, .walk, .edgeHide:
+            break
+        default:
+            return false
+        }
+        cornerWait = BehaviorFSM.cornerHideAfter
+        edgeWait = BehaviorFSM.edgeWaitAfter
+        if case .edgeHide = behavior {
+            beginEdgeEmerge()
+            return true
+        }
+        behavior = .oneShot(.wave)
+        behaviorTime = 0
+        return true
+    }
+
+    mutating func beginDrag() {
+        behavior = .dragging
+        behaviorTime = 0
+        cornerWait = BehaviorFSM.cornerHideAfter
+        edgeWait = BehaviorFSM.edgeWaitAfter
+        airBody = nil
+    }
+
+    mutating func setDraggedPosition(x: CGFloat, y: CGFloat) {
+        guard behavior == .dragging else { return }
+        self.x = x
+        self.y = y
+    }
+
+    /// Release in air → gravity drop (wireframes §3). Any release is airborne.
+    mutating func releaseDrag(vx: CGFloat, vy: CGFloat, bounds: CGRect) {
+        guard behavior == .dragging else { return }
+        airBody = ThrowPhysics.launch(x: x, y: y, vx: vx, vy: vy)
+        behavior = .airborne
+        behaviorTime = 0
+    }
+
+    /// Meeting start / manual hide → run into the menu bar (§9).
+    mutating func beginMenuBarExit() {
+        if case .hidden = behavior { return }
+        if case .menuBarRun = behavior { return }
+        if case .menuBarRise = behavior { return }
+        behavior = .menuBarRun
+        behaviorTime = 0
+        riseProgress = 0
+        squash = 0
+        airBody = nil
+    }
+
+    /// Meeting end / Show → re-enter: appear at top, drop with gravity (§9).
+    mutating func beginMenuBarEnter(screenTop: CGFloat) {
+        behavior = .menuBarFall
+        behaviorTime = 0
+        y = max(screenTop, 0)
+        airBody = ThrowPhysics.launch(x: x, y: y, vx: 0, vy: 0)
+        riseProgress = 0
+        squash = 0
+    }
+
+    // MARK: tick
+
+    mutating func tick(dt: CGFloat, ctx: BehaviorFSMContext) -> [FSMEvent] {
+        var events: [FSMEvent] = []
+        let d = min(dt, 0.1)
+        behaviorTime += d
+        if petReadyIn > 0 { petReadyIn -= d }
+
+        // Focus suppression is authoritative, except during hidden/menu-bar
+        // choreography (REQ-BEH-05: focus-guard hiding is instant).
+        switch behavior {
+        case .hidden, .menuBarRun, .menuBarRise, .menuBarFall:
+            break
+        default:
+            if ctx.focusSuppressed && behavior != .focusHidden {
+                behavior = .focusHidden
+                behaviorTime = 0
+                events.append(.focusSuppressed)
+            } else if !ctx.focusSuppressed && behavior == .focusHidden {
+                behavior = .idle
+                behaviorTime = 0
+                idleWait = 0
+                nextWalkIn = Self.rollIdleBeforeWalk(rng)
+                events.append(.focusRestored)
+            }
+        }
+        if behavior == .focusHidden || behavior == .hidden { return events }
+
+        switch behavior {
+        case .idle, .cornerParked:
+            cornerWait = max(0, cornerWait - d)
+            if behavior == .idle {
+                idleWait += d
+                if cornerWait <= 0 && ctx.walksEnabled {
+                    // Ignored for 5 min (REQ-BEH-04): park at the nearest
+                    // bottom corner. Takes priority over ordinary walking.
+                    cornerReached = false
+                    edgeWait = BehaviorFSM.edgeWaitAfter
+                    walkTarget = (x < ctx.screenBounds.midX) ? ctx.screenBounds.minX + 30 : ctx.screenBounds.maxX - 30
+                    facingRight = walkTarget > x
+                    behavior = .cornerParked
+                    behaviorTime = 0
+                    events.append(.cornerParked)
+                    events.append(.walkStarted(targetX: walkTarget))
+                } else if ctx.walksEnabled && idleWait >= nextWalkIn {
+                    startWalk(ctx: ctx)
+                    events.append(.walkStarted(targetX: walkTarget))
+                }
+            } else {
+                // cornerParked: walk to the corner, then stay put.
+                if !cornerReached {
+                    stepTowardWalk(ctx: ctx, d: d)
+                    if abs(x - walkTarget) < 2 {
+                        cornerReached = true
+                        behaviorTime = 0
+                    }
+                } else {
+                    // REQ-BEH-04: ignored 5 min at the corner → retreat to the
+                    // screen edge leaving a 24 px peek.
+                    edgeWait = max(0, edgeWait - d)
+                    if edgeWait <= 0 {
+                        let side: Behavior.EdgeSide =
+                            walkTarget < ctx.screenBounds.midX ? .left : .right
+                        walkTarget = side == .left
+                            ? ctx.screenBounds.minX + BehaviorFSM.edgePeekWidth / 2
+                            : ctx.screenBounds.maxX - BehaviorFSM.edgePeekWidth / 2
+                        behavior = .edgeHide(side: side)
+                        behaviorTime = 0
+                        events.append(.edgeHideStarted(side: side))
+                    }
+                }
+            }
+
+        case .walk:
+            stepTowardWalk(ctx: ctx, d: d)
+            if abs(x - walkTarget) < 2 {
+                x = walkTarget
+                behavior = BehaviorFSM.restRoll(rng())
+                behaviorTime = 0
+                idleWait = 0
+                nextWalkIn = Self.rollIdleBeforeWalk(rng)
+                events.append(.behaviorEnded)
+            }
+
+        case .oneShot(let o):
+            if behaviorTime >= o.duration {
+                behavior = BehaviorFSM.restRoll(rng())
+                behaviorTime = 0
+                idleWait = 0
+                nextWalkIn = Self.rollIdleBeforeWalk(rng)
+                events.append(.behaviorEnded)
+            }
+
+        case .dragging:
+            break // position driven by the controller
+
+        case .airborne:
+            guard var body = airBody else { break }
+            let out = ThrowPhysics.step(&body, dt: d, bounds: ctx.screenBounds)
+            airBody = body   // persist the stepped body — otherwise every tick
+                             // re-simulates from the original launch state
+            x = body.x
+            y = max(0, body.y)   // controller passes screen-local bounds (floor = 0)
+            facingRight = body.vx >= 0
+            if out.landed {
+                squash = ThrowPhysics.squashFactor(forImpactSpeed: out.impactSpeed)
+                events.append(.landed(impactSpeed: out.impactSpeed, squash: squash))
+            }
+            if out.settled {
+                airBody = nil
+                behavior = .settle
+                behaviorTime = 0
+            }
+
+        case .settle:
+            squash = max(0, squash * (1 - d / BehaviorFSM.settleDuration))
+            if behaviorTime >= BehaviorFSM.settleDuration {
+                squash = 0
+                behavior = BehaviorFSM.restRoll(rng())
+                behaviorTime = 0
+                idleWait = 0
+                nextWalkIn = Self.rollIdleBeforeWalk(rng)
+                events.append(.behaviorEnded)
+            }
+
+        case .menuBarRun:
+            guard let targetX = ctx.statusItemX else {
+                // No status item located yet — hold position.
+                break
+            }
+            let dx = targetX - x
+            let stepDist = BehaviorFSM.runSpeed * d
+            if abs(dx) <= stepDist {
+                x = targetX
+                behavior = .menuBarRise(progress: 0)
+                events.append(.reachedMenuBar)
+            } else {
+                x += dx > 0 ? stepDist : -stepDist
+                facingRight = dx > 0
+            }
+
+        case .menuBarRise(var progress):
+            progress += d / BehaviorFSM.riseDuration
+            if progress >= 1 {
+                riseProgress = 1
+                behavior = .hidden
+                behaviorTime = 0
+                events.append(.hideCompleted)
+            } else {
+                riseProgress = progress
+                behavior = .menuBarRise(progress: progress)
+                // y climbs to the screen top while shrinking (controller reads riseProgress).
+                y = ctx.screenTop * min(1, progress)
+            }
+
+        case .menuBarFall:
+            guard var body = airBody else {
+                behavior = .idle
+                break
+            }
+            let out = ThrowPhysics.step(&body, dt: d, bounds: ctx.screenBounds)
+            airBody = body   // persist the stepped body (see .airborne)
+            x = body.x
+            y = max(0, body.y)   // screen-local bounds (floor = 0)
+            if out.landed {
+                squash = ThrowPhysics.squashFactor(forImpactSpeed: out.impactSpeed)
+                events.append(.landed(impactSpeed: out.impactSpeed, squash: squash))
+            }
+            if out.settled {
+                airBody = nil
+                behavior = .settle
+                behaviorTime = 0
+                events.append(.showCompleted)
+            }
+
+        case .edgeHide:
+            // Walk to the edge x set on entry, then hold with the 24 px peek.
+            // Hover over the peek (handleEdgePeekHover) triggers emergence.
+            if abs(x - walkTarget) > 1 {
+                stepTowardWalk(ctx: ctx, d: d)
+                facingRight = walkTarget > x
+            }
+
+        case .edgeEmerge(var progress):
+            progress += d / BehaviorFSM.emergeDuration
+            if progress >= 1 {
+                x = edgeEmergeTo
+                behavior = .idle
+                behaviorTime = 0
+                idleWait = 0
+                nextWalkIn = Self.rollIdleBeforeWalk(rng)
+                cornerWait = BehaviorFSM.cornerHideAfter
+                edgeWait = BehaviorFSM.edgeWaitAfter
+                events.append(.behaviorEnded)
+            } else {
+                behavior = .edgeEmerge(progress: progress)
+                // Ease-out hop inward + a small rise (rendered as the jump
+                // animation via animationHint).
+                let eased = 1 - (1 - progress) * (1 - progress)
+                x = edgeEmergeFrom + (edgeEmergeTo - edgeEmergeFrom) * eased
+                if !edgeEmergeFired {
+                    edgeEmergeFired = true
+                    events.append(.edgeEmergeStarted)
+                }
+            }
+
+        case .hidden, .focusHidden:
+            break
+        }
+
+        return events
+    }
+
+    // MARK: internals
+
+    private mutating func startWalk(ctx: BehaviorFSMContext) {
+        walkTarget = Self.rollWalkTarget(from: x, bounds: ctx.screenBounds, rng: rng)
+        facingRight = walkTarget > x
+        behavior = .walk
+        behaviorTime = 0
+        idleWait = 0
+        nextWalkIn = Self.rollIdleBeforeWalk(rng)
+    }
+
+    private mutating func stepTowardWalk(ctx: BehaviorFSMContext, d: CGFloat) {
+        let dx = walkTarget - x
+        let stepDist = BehaviorFSM.walkSpeed * d
+        if abs(dx) <= stepDist {
+            x = walkTarget
+        } else {
+            x += dx > 0 ? stepDist : -stepDist
+        }
+        facingRight = dx > 0
+    }
+}

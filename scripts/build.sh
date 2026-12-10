@@ -1,0 +1,31 @@
+#!/bin/bash
+# shiibby build: swiftc → hand-assembled .app bundle → ad-hoc codesign.
+# No Xcode project, no third-party dependencies (REQ-SYS-04).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+SDK=$(xcrun --sdk macosx --show-sdk-path)
+mkdir -p build
+
+echo "→ compiling (swiftc, single module)…"
+swiftc -O \
+  -target arm64-apple-macos13.0 \
+  -sdk "$SDK" \
+  $(find src -name '*.swift' | sort) \
+  -o build/shiibby
+
+APP=build/shiibby.app
+echo "→ assembling bundle…"
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+cp build/shiibby       "$APP/Contents/MacOS/shiibby"
+cp assets/Info.plist   "$APP/Contents/Info.plist"
+printf 'APPL????'      > "$APP/Contents/PkgInfo"
+if [ -d assets/sprites ]; then
+  cp -R assets/sprites "$APP/Contents/Resources/sprites"
+fi
+
+echo "→ ad-hoc codesign (local use only)…"
+codesign --force --sign - "$APP"
+
+echo "✓ built $APP"

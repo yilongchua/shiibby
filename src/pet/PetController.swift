@@ -1,0 +1,327 @@
+import AppKit
+
+/// The pet's screen controller: owns the panel + view + FSM + animator and
+/// drives everything at 60 fps. One instance per screen (v0: main screen).
+///
+/// Responsibilities:
+///  - tick the FSM, map FSM state → PetPose → window position/visibility
+///  - translate InteractionHandler callbacks into FSM calls
+///  - feed FocusGuard signals into the FSM context
+///  - run the menu-bar exit/entrance choreography (runs into the menu bar)
+///  - wire bubbles (jokes, nudges, meeting notices)
+final class PetController {
+    private let screen: NSScreen
+    private let panel = PetPanel.makePetPanel()
+    private let view = PetView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+    private let animator = PetAnimator()
+    private var fsm: BehaviorFSM
+    private let focusGuard: FocusGuard
+    private let bubbles: BubbleManager
+    private let interaction: InteractionHandler
+
+    private var animationStartTime = CACurrentMediaTime()
+    private var currentAnimation: PetAnimationName = .idle
+
+    /// Live status-item x (screen coords) for the menu-bar exit target;
+    /// StatusBarController sets this.
+    var statusItemXProvider: (() -> CGFloat?) = { nil }
+    /// Wellness nudger reference (activity notes + suppression).
+    weak var wellness: WellnessNudger?
+    /// Meeting state feeds suppression + choreography triggers.
+    weak var meetingState: MeetingState?
+
+    /// Chat streaming → thinking pose override (wireframes §10). Only
+    /// overrides rest-like states; choreography always wins.
+    private var chatThinking = false
+
+    func setChatThinking(_ on: Bool) {
+        chatThinking = on
+    }
+
+    /// Pet's current screen rect for bubble/chat anchoring; nil when hidden.
+    var petScreenRect: NSRect? {
+        panel.isVisible ? panel.frame : nil
+    }
+
+    private var settings = Settings.defaultSettings
+
+    init(screen: NSScreen, focusGuard: FocusGuard, bubbles: BubbleManager, settings: Settings) {
+        self.screen = screen
+        self.focusGuard = focusGuard
+        self.bubbles = bubbles
+        self.settings = settings
+
+        let startX = screen.visibleFrame.minX + screen.visibleFrame.width * 0.4
+        fsm = BehaviorFSM(x: startX)
+        interaction = InteractionHandler(view: view)
+        view.interaction = interaction
+
+        panel.contentView = view
+        positionPanel(feetGlobalX: startX, feetGlobalY: screen.frame.minY)
+        applySettings(settings)
+        wireInteraction()
+        bubbles.setAnchorProvider { [weak self] in
+            guard let self, self.panel.isVisible else { return nil }
+            return self.panel.frame
+        }
+    }
+
+    func applySettings(_ s: Settings) {
+        settings = s
+        focusGuard.configure(
+            fullscreenRatio: CGFloat(s.behavior.fullscreenRatio),
+            typingWindow: s.behavior.typingGuardSeconds,
+            mediaBundleIds: s.behavior.mediaAppBundleIds)
+        view.pose.skin = PetSkin.skin(id: s.behavior.skinId)
+        view.pose.sizeScale = CGFloat(s.behavior.petScale)
+    }
+
+    func start() {
+        animator.onTick = { [weak self] dt in self?.tick(dt: dt) }
+        animator.start()
+        panel.orderFrontRegardless()
+    }
+
+    func stop() {
+        animator.stop()
+        panel.orderOut(nil)
+    }
+
+    // MARK: - manual controls (menu bar)
+
+    /// "Hide shiibby" → run into the menu bar (§9 exit). No bubble: the
+    /// action is user-initiated, they already know.
+    func manualHide() {
+        fsm.beginMenuBarExit()
+    }
+
+    /// "Show shiibby" / meeting end → drop back in (§9 entrance).
+    func manualShow() {
+        let top = screen.frame.height
+        fsm.beginMenuBarEnter(screenTop: top)
+    }
+
+    var isHidden: Bool {
+        switch fsm.behavior {
+        case .hidden, .focusHidden: return true
+        default: return false
+        }
+    }
+
+    // MARK: - tick
+
+    private func tick(dt: CGFloat) {
+        let ctx = BehaviorFSMContext(
+            screenBounds: screenLocalBounds(),
+            statusItemX: statusItemXProvider().map { screenToLocalX($0) },
+            screenTop: screen.frame.height,
+            walksEnabled: settings.behavior.walksEnabled,
+            focusSuppressed: focusGuard.shouldHide)
+
+        let events = fsm.tick(dt: dt, ctx: ctx)
+        handle(events: events)
+        render()
+    }
+
+    /// Screen-local coordinates: origin at the screen's bottom-left, y-up.
+    private func screenLocalBounds() -> CGRect {
+        CGRect(x: 0, y: 0, width: screen.frame.width, height: screen.frame.height)
+    }
+
+    private func screenToLocalX(_ globalX: CGFloat) -> CGFloat {
+        globalX - screen.frame.minX
+    }
+
+    private func handle(events: [FSMEvent]) {
+        for e in events {
+            switch e {
+            case .focusSuppressed:
+                bubbles.suppressFocusHidden = true
+                bubbles.dismiss()
+                panel.orderOut(nil)          // REQ-BEH-05: focus-guard hide is instant
+            case .focusRestored:
+                bubbles.suppressFocusHidden = false
+                bubbles.pumpIfCleared()
+                panel.orderFrontRegardless()
+            case .reachedMenuBar:
+                // Arrival at the status item: pulse it (§9 step 4).
+                (NSApp.delegate as? AppDelegate)?.statusPulse()
+            case .hideCompleted:
+                panel.orderOut(nil)
+                bubbles.suppressFocusHidden = false
+            case .showCompleted:
+                panel.orderFrontRegardless()
+            case .landed:
+                break // squash already in pose
+            case .petted:
+                break
+            case .clicked, .walkStarted, .behaviorEnded, .cornerParked, .fallStarted,
+                 .edgeHideStarted, .edgeEmergeStarted:
+                break
+            }
+        }
+    }
+
+    private func render() {
+        let b = fsm.behavior
+        var anim: PetAnimationName
+        let squash = fsm.squash
+        var scale: CGFloat = 1
+        var alpha: CGFloat = 1
+
+        switch b {
+        case .menuBarRun:
+            anim = .run
+        case .menuBarRise(let progress):
+            anim = .rising
+            scale = ExitAnimation.riseScale(progress: progress)
+            alpha = ExitAnimation.riseAlpha(progress: progress)
+        case .menuBarFall:
+            anim = .falling
+        case .hidden:
+            anim = .hidden
+            alpha = 0
+        case .focusHidden:
+            anim = .hidden
+            alpha = 0
+        case .airborne:
+            anim = .falling
+        case .dragging:
+            anim = .dragged
+        default:
+            anim = PetAnimationName(rawValue: fsm.animationHint) ?? .idle
+        }
+
+        // Chat thinking pose (wireframes §10): only over rest-like states —
+        // menu-bar choreography, drag and physics always keep their animation.
+        if chatThinking {
+            switch b {
+            case .idle, .walk, .oneShot, .cornerParked, .edgeHide, .edgeEmerge:
+                anim = .expectant
+            default:
+                break
+            }
+        }
+
+        if anim != currentAnimation {
+            currentAnimation = anim
+            animationStartTime = CACurrentMediaTime()
+        }
+
+        let pose = PetPose(
+            animation: anim,
+            timeInAnimation: CGFloat(CACurrentMediaTime() - animationStartTime),
+            facingRight: fsm.facingRight,
+            squash: squash,
+            scale: scale,
+            alpha: alpha,
+            skin: PetSkin.skin(id: settings.behavior.skinId),
+            sizeScale: CGFloat(settings.behavior.petScale))
+        view.pose = pose
+
+        // Position the panel from the feet: the dog's feet sit at
+        // y = feetBaseline inside the 200-pt canvas, so the panel origin is
+        // (feetX - width/2, feetY - feetBaseline).
+        let feetGlobalX = screen.frame.minX + fsm.x
+        let feetGlobalY = screen.frame.minY + fsm.y
+        positionPanel(feetGlobalX: feetGlobalX, feetGlobalY: feetGlobalY,
+                      scale: scale, alpha: alpha)
+
+        // Catch-all visibility: any drawn state must have the panel on screen
+        // (covers menu-bar re-entry and focus restore after orderOut).
+        if pose.animation != .hidden, !panel.isVisible {
+            panel.orderFrontRegardless()
+        }
+    }
+
+    private var feetOffset: CGFloat {
+        // Panel is 200 tall; the dog's feet sit at y=24 inside it.
+        PetSprite.feetBaseline
+    }
+
+    private func positionPanel(feetGlobalX: CGFloat, feetGlobalY: CGFloat,
+                               scale: CGFloat = 1, alpha: CGFloat = 1) {
+        let size = PetSprite.canvasSize
+        let origin = NSPoint(x: feetGlobalX - size.width / 2, y: feetGlobalY - feetOffset)
+        if panel.frame.origin != origin || abs(panel.alphaValue - alpha) > 0.01 {
+            panel.setFrameOrigin(origin)
+            panel.alphaValue = max(0, min(1, alpha))
+        }
+    }
+
+    // MARK: - interaction wiring
+
+    private func wireInteraction() {
+        interaction.attach()
+
+        interaction.onClick = { [weak self] in
+            guard let self else { return }
+            self.focusGuard.noteLocalKey()
+            self.wellness?.noteActivity()
+            _ = self.fsm.handleClick()
+        }
+        interaction.onDoubleClick = { [weak self] in
+            guard let self, self.settings.behavior.jokesEnabled else { return }
+            self.bubbles.show(BubbleText.random(BubbleText.jokes), duration: 8)
+        }
+        interaction.onPetted = { [weak self] in
+            guard let self else { return }
+            self.wellness?.noteActivity()
+            if self.fsm.handlePet() { /* expectant reaction started */ }
+        }
+        interaction.onHover = { [weak self] in
+            // Hover anywhere over the panel while edge-hidden = peek hover
+            // → hop-back emergence (REQ-BEH-04). No-op in other states.
+            _ = self?.fsm.handleEdgePeekHover()
+        }
+        interaction.onDragBegan = { [weak self] in
+            self?.fsm.beginDrag()
+            self?.bubbles.suppressDragging = true
+            self?.bubbles.dismiss()
+        }
+        interaction.onDragMoved = { [weak self] windowOrigin, _ in
+            guard let self else { return }
+            // Panel origin (global) → FSM screen-local feet position:
+            // feet global Y = origin.y + feetBaseline; local = global - screen.minY.
+            let localX = windowOrigin.x + PetSprite.canvasSize.width / 2 - self.screen.frame.minX
+            let localY = windowOrigin.y + PetSprite.feetBaseline - self.screen.frame.minY
+            self.fsm.setDraggedPosition(x: localX, y: max(0, localY))
+            // Move the panel while dragging.
+            self.panel.setFrameOrigin(windowOrigin)
+        }
+        interaction.onDragEnded = { [weak self] vx, vy in
+            guard let self else { return }
+            self.bubbles.suppressDragging = false
+            self.bubbles.pumpIfCleared()
+            self.fsm.releaseDrag(vx: vx, vy: vy, bounds: self.screenLocalBounds())
+        }
+        interaction.onKey = { [weak self] in
+            self?.focusGuard.noteLocalKey()
+            self?.wellness?.noteActivity()
+        }
+    }
+
+    // MARK: - meeting hooks
+
+    /// Meeting started → announce, then run into the menu bar (§9).
+    /// Order matters: show() presents synchronously while unsuppressed;
+    /// suppressing first would strand the announcement in the queue.
+    func handleMeetingStart() {
+        fsm.beginMenuBarExit()
+        bubbles.show(BubbleText.random(BubbleText.meetingStart), duration: 4)
+        bubbles.suppressMeeting = true
+    }
+
+    /// Meeting ended → drop back in (§9 entrance) + unsuppress. The
+    /// announcement is delayed until the pet has actually landed so the
+    /// bubble anchor (the visible panel) exists.
+    func handleMeetingEnd() {
+        manualShow()
+        bubbles.suppressMeeting = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
+            guard let self else { return }
+            self.bubbles.show(BubbleText.random(BubbleText.meetingEnd), duration: 4)
+            self.bubbles.pumpIfCleared()
+        }
+    }
+}

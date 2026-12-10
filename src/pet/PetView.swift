@@ -1,0 +1,59 @@
+import AppKit
+
+/// The pet's view: draws the current PetPose procedurally (PetSprite) and
+/// forwards mouse/key events to the InteractionHandler (AppKit delivers
+/// mouse events to views, not to tracking-area owners).
+final class PetView: NSView {
+    var pose = PetPose() {
+        didSet {
+            if pose != oldValue { needsDisplay = true }
+        }
+    }
+
+    /// Set by PetController; receives forwarded events.
+    weak var interaction: InteractionHandler?
+
+    override var isFlipped: Bool { false }   // y-up: feet baseline near the bottom
+
+    override func draw(_ dirtyRect: NSRect) {
+        PetSprite.draw(pose: pose, in: bounds)
+    }
+
+    // Only the dog's bounding area catches clicks; everything else falls
+    // through to whatever is behind (wireframes §1: overlay, never in the way).
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let local = convert(point, from: nil)   // window-base → view coords
+        let dogRect = NSRect(x: bounds.midX - 62, y: 4, width: 124, height: 130)
+        return dogRect.contains(local) ? self : nil
+    }
+
+    // MARK: event forwarding
+
+    override func mouseDown(with event: NSEvent) {
+        interaction?.mouseDown(with: event)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        interaction?.mouseDragged(with: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        interaction?.mouseUp(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        interaction?.mouseMoved(with: event)
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        interaction?.mouseEntered(with: event)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        // Petting samples stop; nothing to reset (detector window expires).
+    }
+
+    override func keyDown(with event: NSEvent) {
+        interaction?.keyDown(with: event)
+    }
+}

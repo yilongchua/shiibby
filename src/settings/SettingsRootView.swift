@@ -1,0 +1,193 @@
+import SwiftUI
+
+/// Settings window content (v0: Behavior tab functional; Schedule/Chat tabs
+/// are wired when the M3/M4 modules integrate). onSave receives the mutated
+/// copy — AppDelegate persists + applies it.
+struct SettingsRootView: View {
+    @State var settings: Settings
+    let onSave: (Settings) -> Void
+    /// Live chat availability snapshot (id → available). AppDelegate wires
+    /// this to the registry; nil hides the status rows.
+    var chatStatusProvider: (() -> [String: Bool])? = nil
+    @State private var tab: Tab = .behavior
+
+    enum Tab: String, CaseIterable { case behavior = "Behavior", schedule = "Schedule", chat = "Chat", about = "About" }
+
+    var body: some View {
+        TabView(selection: $tab) {
+            behaviorTab.tabItem { Label("Behavior", systemImage: "pawprint.fill") }.tag(Tab.behavior)
+            scheduleTab.tabItem { Label("Schedule", systemImage: "calendar") }.tag(Tab.schedule)
+            chatTab.tabItem { Label("Chat", systemImage: "bubble.left") }.tag(Tab.chat)
+            aboutTab.tabItem { Label("About", systemImage: "info.circle") }.tag(Tab.about)
+        }
+        .frame(width: 560, height: 420)
+        .padding(12)
+    }
+
+    // MARK: Behavior
+
+    private var behaviorTab: some View {
+        Form {
+            Picker("Skin", selection: $settings.behavior.skinId) {
+                ForEach(PetSkin.all, id: \.id) { skin in
+                    Text(skin.name).tag(skin.id)
+                }
+            }
+            Slider(value: $settings.behavior.petScale, in: 0.6...1.8) {
+                Text("Size")
+            }
+            Toggle("Walks enabled", isOn: $settings.behavior.walksEnabled)
+            Toggle("Wellness nudges", isOn: $settings.behavior.nudgesEnabled)
+            Toggle("Jokes on double-click", isOn: $settings.behavior.jokesEnabled)
+            Toggle("Hide while typing / fullscreen / media", isOn: Binding(
+                get: { true },
+                set: { _ in } // always on in v0; per-signal toggles land later
+            ))
+            Toggle("Meeting auto-hide", isOn: $settings.behavior.meetingDetectionEnabled)
+            Button("Save") { onSave(settings) }
+                .buttonStyle(.borderedProminent)
+        }
+    }
+
+    // MARK: Schedule (M3 wiring placeholder)
+
+    private var scheduleTab: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Schedule rules")
+                .font(.headline)
+            Text("\(settings.rules.count) rule(s) loaded. The rule editor + live app picker land with the schedule-engine integration (M3). Rules currently in store:")
+                .font(.callout)
+                .foregroundColor(.secondary)
+            List(settings.rules) { rule in
+                VStack(alignment: .leading) {
+                    Text("\(rule.displayName) — \(rule.action) at \(rule.time) (\(rule.daysLabel))")
+                    Text("scope: \(rule.scope) · enabled: \(rule.enabled ? "yes" : "no") · dry-run: \(rule.dryRun ? "yes" : "no")")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+            }
+            Toggle("Schedule paused", isOn: $settings.schedulePaused)
+            Stepper("Catch-up window: \(settings.catchUpMinutes) min",
+                    value: $settings.catchUpMinutes, in: 0...120, step: 5)
+            Button("Save") { onSave(settings) }
+                .buttonStyle(.borderedProminent)
+        }
+        .padding(8)
+    }
+
+    // MARK: Chat (M4 — functional provider editor)
+
+    private static let providerLabels: [String: String] = [
+        "openai-compatible": "OpenAI-compatible (vLLM / LM Studio / Ollama)",
+        "hermes-cli": "Hermes CLI bridge (local)",
+    ]
+
+    private func providerLabel(_ id: String) -> String {
+        Self.providerLabels[id] ?? id
+    }
+
+    private var chatTab: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Chat bubble")
+                .font(.headline)
+            Toggle("Chat enabled", isOn: $settings.chat.enabled)
+            Text("Off by default. When enabled, shiibby probes providers and shows a 💬 badge near the pet; unreachable providers stay silently disabled.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Picker("Active provider", selection: $settings.chat.activeProviderId) {
+                ForEach(settings.chat.providerOrder, id: \.self) { id in
+                    Text(providerLabel(id)).tag(id)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Fallback order (top → bottom)")
+                    .font(.subheadline.bold())
+                ForEach(Array(settings.chat.providerOrder.enumerated()), id: \.offset) { idx, id in
+                    HStack {
+                        Text("\(idx + 1). \(providerLabel(id))")
+                        Spacer()
+                        Button("↑") { moveProvider(idx, -1) }
+                            .disabled(idx == 0)
+                        Button("↓") { moveProvider(idx, +1) }
+                            .disabled(idx == settings.chat.providerOrder.count - 1)
+                        if let status = chatStatusProvider?()[id] {
+                            Text(status ? "● available" : "○ unreachable")
+                                .font(.caption)
+                                .foregroundColor(status ? .green : .secondary)
+                        }
+                    }
+                }
+            }
+
+            // Per-provider config for the active provider.
+            if settings.chat.activeProviderId == "openai-compatible" {
+                Divider()
+                TextField("Endpoint", text: endpointBinding)
+                TextField("Model", text: modelBinding)
+            } else if settings.chat.activeProviderId == "hermes-cli" {
+                Divider()
+                Toggle("Safe mode (--safe-mode: read-only agent tools)",
+                       isOn: safeModeBinding)
+                    .font(.caption)
+            }
+
+            Button("Save") { onSave(settings) }
+                .buttonStyle(.borderedProminent)
+        }
+        .padding(8)
+    }
+
+    private var endpointBinding: Binding<String> {
+        Binding(
+            get: { settings.chat.configs["openai-compatible"]?.endpoint ?? "" },
+            set: { newValue in
+                var cfg = settings.chat.configs["openai-compatible"] ?? ProviderConfig()
+                cfg.endpoint = newValue
+                settings.chat.configs["openai-compatible"] = cfg
+            })
+    }
+
+    private var modelBinding: Binding<String> {
+        Binding(
+            get: { settings.chat.configs["openai-compatible"]?.model ?? "" },
+            set: { newValue in
+                var cfg = settings.chat.configs["openai-compatible"] ?? ProviderConfig()
+                cfg.model = newValue
+                settings.chat.configs["openai-compatible"] = cfg
+            })
+    }
+
+    private var safeModeBinding: Binding<Bool> {
+        Binding(
+            get: { settings.chat.configs["hermes-cli"]?.safeMode ?? false },
+            set: { newValue in
+                var cfg = settings.chat.configs["hermes-cli"] ?? ProviderConfig()
+                cfg.safeMode = newValue
+                settings.chat.configs["hermes-cli"] = cfg
+            })
+    }
+
+    private func moveProvider(_ idx: Int, _ delta: Int) {
+        let target = idx + delta
+        guard target >= 0, target < settings.chat.providerOrder.count else { return }
+        settings.chat.providerOrder.swapAt(idx, target)
+    }
+
+    // MARK: About
+
+    private var aboutTab: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("shiibby")
+                .font(.largeTitle.bold())
+            Text("Version 0.1.0 (local build)")
+            Text("A desktop buddy that enforces your app schedule. Zero third-party dependencies; built with swiftc + AppKit.")
+            Text("Docs: docs/ in the repo — requirements.md, wireframes.md, plan.md are the source of truth.")
+                .font(.callout)
+                .foregroundColor(.secondary)
+            Spacer()
+        }
+        .padding(8)
+    }
+}

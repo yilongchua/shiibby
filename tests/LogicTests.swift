@@ -1,0 +1,163 @@
+import Foundation
+
+// MeetingState (60 s debounce), WellnessNudger gating, and Settings persistence tests.
+
+private func expect(_ cond: Bool, _ msg: String, _ failures: inout [String]) {
+    if !cond { failures.append(msg) }
+}
+
+func runMeetingStateTests() -> [String] {
+    var f: [String] = []
+
+    // Fake clock.
+    var clock: TimeInterval = 1000
+    let state = MeetingState(now: { clock })
+
+    var transitions: [Bool] = []
+    state.onChange = { transitions.append($0) }
+
+    // 1. Signal activates immediately.
+    state.noteActiveSignal()
+    expect(state.isActive, "signal → active", &f)
+    expect(transitions == [true], "onChange(true) fired once", &f)
+
+    // 2. Repeated signals keep it active and push the debounce window.
+    clock += 30
+    state.noteActiveSignal()
+    expect(state.isActive, "still active after re-signal", &f)
+    expect(!state.willEndBy(clock + 59), "re-signal pushes end past +59 s", &f)
+    expect(state.willEndBy(clock + 61), "ends at +61 s after last signal", &f)
+
+    // 3. No signal for < 60 s → still active.
+    clock += 59.9
+    state.noteNoSignal()
+    expect(state.isActive, "active 59.9 s after last signal", &f)
+
+    // 4. Crossing 60 s → ended.
+    clock += 0.2
+    expect(state.willEndBy(clock), "debounce expired", &f)
+    state.endMeeting()
+    expect(!state.isActive, "ended", &f)
+    expect(transitions == [true, false], "onChange(false) fired", &f)
+
+    // 5. Manual toggle on → active; off with fresh detector signal → stays.
+    clock += 100
+    state.setManual(true)
+    expect(state.isActive && state.isManual, "manual on → active", &f)
+    state.noteActiveSignal()   // detector also sees it
+    clock += 10
+    state.setManual(false)     // manual off, but detector signal is 10 s fresh
+    expect(state.isActive, "manual off with fresh detector signal stays active", &f)
+    clock += 61
+    state.noteNoSignal()
+    state.endMeeting()
+    expect(!state.isActive, "ended after debounce", &f)
+
+    // 6. Idempotent end. Full sequence: on(1), off(2), manual-on(3), off(4).
+    state.endMeeting()
+    expect(transitions == [true, false, true, false],
+           "onChange sequence exact (\(transitions.count) entries)", &f)
+
+    return f
+}
+
+func runWellnessNudgerTests() -> [String] {
+    var f: [String] = []
+
+    var clock: TimeInterval = 0
+    let nudger = WellnessNudger(interval: 3600, workWindow: 300, displayDuration: 10,
+                                now: { clock })
+    var nudges: [String] = []
+    nudger.onNudge = { nudges.append($0) }
+
+    // 1. Due when active recently and never nudged.
+    clock = 100
+    nudger.noteActivity()          // activity at t=100
+    clock = 200
+    expect(nudger.isDue(at: 200, lastActivity: 100, lastNudge: nil), "due after activity", &f)
+
+    // 2. Not due when idle beyond the work window.
+    expect(!nudger.isDue(at: 500, lastActivity: 100, lastNudge: nil), "not due when idle > 300 s", &f)
+
+    // 3. Not due again within the hour after a nudge.
+    expect(!nudger.isDue(at: 2000, lastActivity: 1990, lastNudge: 1000), "not due < 1 h after nudge", &f)
+    expect(nudger.isDue(at: 4601, lastActivity: 4600, lastNudge: 1000), "due ≥ 1 h after nudge", &f)
+
+    // 4. Suppression gate blocks firing in check().
+    nudger.isSuppressed = { true }
+    clock = 10_000
+    nudger.noteActivity()
+    nudger.check()
+    expect(nudges.isEmpty, "suppressed → no nudge", &f)
+
+    // 5. Unsuppressed + due → fires with pool text.
+    nudger.isSuppressed = { false }
+    clock = 20_000
+    nudger.noteActivity()
+    nudger.check()
+    expect(nudges.count == 1 && !nudges[0].isEmpty, "nudge fired with text", &f)
+
+    // 6. Immediate second check does not re-fire (interval).
+    nudger.check()
+    expect(nudges.count == 1, "no double-fire within interval", &f)
+
+    return f
+}
+
+func runSettingsTests() -> [String] {
+    var f: [String] = []
+    let tmp = FileManager.default.temporaryDirectory
+        .appendingPathComponent("shiibby-settings-test-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+    let store = tmp.appendingPathComponent("settings.json")
+    defer { try? FileManager.default.removeItem(at: tmp) }
+
+    // 1. Defaults: schemaVersion 1, three disabled reference rules.
+    let defaults = Settings.defaultSettings
+    expect(defaults.schemaVersion == 1, "schemaVersion == 1", &f)
+    expect(defaults.rules.count == 3, "3 reference rules", &f)
+    expect(defaults.rules.allSatisfy { !$0.enabled }, "reference rules ship disabled", &f)
+    expect(defaults.protectedBundleIds.contains("com.apple.Terminal"), "Terminal protected by default", &f)
+
+    // 2. Round-trip: save → load → equal.
+    var s = defaults
+    s.rules[0].enabled = true
+    s.behavior.skinId = "midnight"
+    s.catchUpMinutes = 15
+    do {
+        try s.save(to: store)
+        let loaded = Settings.load(from: store)
+        expect(loaded == s, "round-trip equality", &f)
+        expect(loaded.rules[0].enabled, "enabled flag survives", &f)
+        expect(loaded.behavior.skinId == "midnight", "skin survives", &f)
+    } catch {
+        f.append("save/load threw: \(error)")
+    }
+
+    // 3. Tolerant decoding: old file missing new keys still loads with defaults.
+    let legacyJSON = """
+    {"schemaVersion":1,"rules":[],"protectedBundleIds":["com.apple.Terminal"],
+     "catchUpMinutes":10}
+    """
+    let legacyStore = tmp.appendingPathComponent("legacy.json")
+    try? legacyJSON.data(using: .utf8)!.write(to: legacyStore)
+    let legacy = Settings.load(from: legacyStore)
+    expect(legacy.catchUpMinutes == 10, "legacy catchUpMinutes", &f)
+    expect(legacy.chat.enabled == false, "legacy chat defaults filled", &f)
+    expect(legacy.behavior.meetingPatterns == ["Huddle", "Calling"], "legacy behavior defaults filled", &f)
+    expect(legacy.ruleLastRunDay.isEmpty, "legacy idempotence map empty", &f)
+
+    // 4. Migration is additive: version bumps, nothing removed.
+    var old = Settings()
+    old.schemaVersion = 0
+    let migrated = Settings.migrate(old)
+    expect(migrated.schemaVersion == Settings.currentSchemaVersion, "migrated to current version", &f)
+
+    // 5. Rule day labels.
+    expect(Rule(bundleId: "x", displayName: "X", action: "open",
+                days: Rule.allDays, time: "09:00").daysLabel == "daily", "daily label", &f)
+    expect(Rule(bundleId: "x", displayName: "X", action: "open",
+                days: Rule.weekdayDays, time: "09:00").daysLabel == "Mon–Fri", "weekday label", &f)
+
+    return f
+}

@@ -1,0 +1,197 @@
+# Shiibby Scaffolding
+
+Target repository layout. Docs-first: `docs/` exists now; `src/`, `assets/`,
+`scripts/`, `tests/` are created at milestone M1 (see roadmap.md).
+
+```
+shiibby/
+├── README.md
+├── docs/                          ← design docs (source of truth, this folder)
+│   ├── scaffolding.md             ← this file
+│   ├── folder-structure.md        ← per-file module breakdown + new-code rules
+│   ├── wireframes.md              ← UI wireframes + behavior FSM + rail specs
+│   ├── requirements.md            ← REQ-* feature requirements
+│   ├── plan.md                    ← ordered implementation plan (tasks per phase)
+│   └── roadmap.md                 ← milestones + acceptance criteria
+│
+├── src/                           ← Swift sources (M1+)
+│   ├── main.swift                 ← entry point: NSApplication bootstrap
+│   │
+│   ├── app/
+│   │   ├── AppDelegate.swift      ← lifecycle, LSUIElement (menu-bar-only) setup
+│   │   └── StatusBarController.swift  ← status item (dog.fill template icon,
+│   │                                  pulse on exit/entrance) + minimal dropdown
+│   │                                  (Focus session / Settings / Hide / Quit)
+│   │
+│   ├── pet/
+│   │   ├── PetWindow.swift        ← transparent NSPanel, one per screen
+│   │   ├── PetView.swift          ← drawing surface (Canvas / sprite blit)
+│   │   ├── PetSprite.swift        ← frame atlas + animation table (row/frames/fps)
+│   │   └── PetAnimator.swift      ← 60 fps loop (CVDisplayLink)
+│   │
+│   ├── behavior/
+│   │   ├── BehaviorFSM.swift      ← state machine + weighted random selection
+│   │   ├── InteractionHandler.swift ← click / double-click / petting / drag / right-click
+│   │   ├── FocusGuard.swift       ← instant auto-hide: typing / fullscreen / media
+│   │   ├── ExitAnimation.swift    ← menu-bar exit & entrance choreography: run to
+│   │   │                            status item → shrink-rise → pulse; entrance =
+│   │   │                            gravity drop + squash (REQ-MTG-03)
+│   │   ├── BubbleManager.swift    ← bubble queue, suppression, show/hide timers
+│   │   └── WellnessNudger.swift   ← activity-gated break & hydration reminders
+│   │
+│   ├── physics/
+│   │   └── ThrowPhysics.swift     ← gravity drop, throw velocity, bounce, squash
+│   │                                (also powers the entrance animation)
+│   │
+│   ├── schedule/                  ← enforcement core (REQ-SCH-*)
+│   │   ├── RuleStore.swift        ← rule model + schemaVersion migrations +
+│   │   │                            JSON persistence + idempotence keys
+│   │   ├── AppCatalog.swift       ← live enumeration of installed/running apps
+│   │   │                            (NSWorkspace); bundleId resolution; per-rule
+│   │   │                            app-not-found pause/resume (REQ-SCH-14)
+│   │   ├── ActionRegistry.swift   ← ActionHandler registry (open/close v1; future
+│   │   │                            actions register here, engine untouched) +
+│   │   │                            ScopeResolver registry (wholeApp/chromeProfile)
+│   │   ├── ScheduleEngine.swift   ← wall-clock tick, catch-up on wake, fire pipeline
+│   │   ├── SafetyRails.swift      ← rail pipeline: allowlist / protection / dry-run /
+│   │   │                            target-check / meeting / typing-defer / undo
+│   │   ├── AppExecutor.swift      ← open (NSWorkspace / open -na) + close
+│   │   │                            (graceful terminate, grace, force opt-in)
+│   │   ├── ChromeProfiles.swift   ← isolated-instance launch/terminate, mechanism
+│   │   │                            detection, window-sweep fallback (beta)
+│   │   ├── UndoBar.swift          ← 60 s undo window + relaunch
+│   │   └── AuditLog.swift         ← JSONL append log + activity view source
+│   │
+│   ├── meeting/                   ← detection & auto-hide (REQ-MTG-*)
+│   │   ├── MeetingDetector.swift  ← signal sources: manual / title patterns /
+│   │   │                            frontmost+pattern / camera-mic (exploratory)
+│   │   └── MeetingState.swift     ← active flag, 60 s end-debounce, bubble queue hooks
+│   │
+│   ├── chat/                      ← optional chat, provider registry (REQ-CHAT-*)
+│   │   ├── ChatProvider.swift     ← provider protocol + ChatEvent stream types
+│   │   │                            (thinking / chunk / done / error)
+│   │   ├── ProviderRegistry.swift ← registration, active provider, per-provider
+│   │   │                            namespaced session ids, fallback order
+│   │   ├── providers/
+│   │   │   ├── OpenAICompatible.swift ← provider 1: SSE streaming client (vLLM
+│   │   │   │                            default; covers LM Studio / Ollama / any
+│   │   │   │                            OpenAI-shaped endpoint)
+│   │   │   └── HermesCLI.swift    ← provider 2: `hermes chat --oneshot --format
+│   │   │                            stream-json` subprocess; NDJSON parser
+│   │   │                            (system/init · text · result); --resume
+│   │   │                            multi-turn; optional --safe-mode
+│   │   ├── Availability.swift     ← per-provider probing (/v1/models · hermes
+│   │   │                            --version) at launch / wake / 5 min
+│   │   └── ChatBubble.swift       ← 💬 badge, input bubble, streaming view,
+│   │                                active-provider label
+│   │   (future, policy REQ-CHAT-07 — not shipped in v1:
+│   │    providers/OpenAI.swift, providers/Anthropic.swift, Keychain.swift)
+│   │
+│   └── settings/
+│       ├── Settings.swift         ← JSON-persisted settings, schemaVersion +
+│       │                            additive migrations, rules store model
+│       └── SettingsWindow.swift   ← SwiftUI settings panel (tabbed)
+│
+├── assets/
+│   ├── sprites/                   ← pet animation atlases (webp / png)
+│   ├── sounds/                    ← optional UI sounds
+│   └── Info.plist                 ← bundle plist template (LSUIElement = 1)
+│
+├── scripts/
+│   ├── build.sh                   ← swiftc → .app bundle → ad-hoc codesign
+│   ├── run.sh                     ← build + launch
+│   └── package.sh                 ← zip the release artifact
+│
+└── tests/
+    ├── BehaviorFSMTests.swift     ← FSM transition + weighting tests
+    ├── ThrowPhysicsTests.swift    ← physics integration tests
+    ├── ScheduleEngineTests.swift  ← rule firing, idempotence, rail pipeline,
+    │                                deferral caps, catch-up logic, schema
+    │                                migrations, registry dispatch, app-not-found
+    └── HermesCLIProviderTests.swift ← NDJSON parsing (init/text/result),
+                                    session-id capture, --resume arg assembly,
+                                    timeout / absent-CLI paths
+```
+
+## Folder responsibilities
+
+| Folder | Owns | Maps to requirements |
+|---|---|---|
+| `docs/` | Design decisions. Updated before code changes. | — |
+| `src/app/` | Process lifecycle, menu-bar presence (dog icon, 4 items only) | REQ-SYS-01, REQ-SYS-03 |
+| `src/pet/` | Everything that draws the pet: windows, frames, animation clock | REQ-PET-01..03 |
+| `src/behavior/` | What the pet does, when it hides, bubble lifecycle, menu-bar exit/entrance animation | REQ-BEH-01..07, REQ-MTG-03 |
+| `src/physics/` | Post-drag motion: fall, throw, bounce, landing squash; entrance drop | REQ-BEH-02, REQ-MTG-03 |
+| `src/schedule/` | Rules, app catalog, action/scope registries, engine, safety rails, app open/close, Chrome profiles, undo, audit | REQ-SCH-01..15 |
+| `src/meeting/` | Meeting detection signals + auto-hide state | REQ-MTG-01/02, REQ-BEH-07 |
+| `src/chat/` | Chat provider registry (protocol + adapters), selection/fallback, availability probing, chat bubble | REQ-CHAT-01..07 |
+| `src/settings/` | Settings model, schemaVersion migrations, JSON persistence, settings UI | REQ-SYS-02 |
+| `assets/` | Sprites, sounds, bundle plist. No code. | REQ-PET-03 |
+| `scripts/` | Reproducible local build. No Xcode project needed. | REQ-SYS-04 |
+| `tests/` | Pure-logic unit tests (FSM, physics, schedule engine, provider parsing). Runnable via `swiftc` + a test main. | — |
+
+## Build pipeline
+
+One `swiftc` invocation compiles all sources into a single binary, which is
+placed into a hand-assembled app bundle:
+
+```
+shiibby.app/
+└── Contents/
+    ├── Info.plist        ← LSUIElement = 1 (menu bar only, no Dock icon)
+    ├── MacOS/shiibby     ← compiled binary
+    └── Resources/        ← sprites, sounds
+```
+
+`scripts/build.sh` outline:
+
+```bash
+#!/bin/bash
+set -euo pipefail
+SDK=$(xcrun --sdk macosx --show-sdk-path)
+swiftc -O \
+  -target arm64-apple-macos13.0 \
+  -sdk "$SDK" \
+  $(find src -name '*.swift') \
+  -o build/shiibby
+# assemble bundle
+mkdir -p build/shiibby.app/Contents/MacOS build/shiibby.app/Contents/Resources
+cp build/shiibby            build/shiibby.app/Contents/MacOS/shiibby
+cp assets/Info.plist        build/shiibby.app/Contents/Info.plist
+cp -R assets/sprites        build/shiibby.app/Contents/Resources/sprites
+# ad-hoc sign (local use only)
+codesign --force --sign - build/shiibby.app
+```
+
+## Conventions
+
+- **One module, no package manager.** All sources compile together; zero external
+  dependencies. Revisit SwiftPM only if tests grow unwieldy.
+- **AppKit for the overlay, SwiftUI only for settings.** The pet window must stay
+  a lightweight `NSPanel` (non-activating, floating level); SwiftUI Canvas is fine
+  for drawing inside it, but the window chrome stays AppKit.
+- **Settings live in JSON** at `~/Library/Application Support/shiibby/settings.json`
+  with a `schemaVersion` (additive migrations on load); the schedule audit log is
+  a separate append-only JSONL file (`schedule-log.jsonl`).
+- **Timing:** animation and behavior timing uses a monotonic clock
+  (`processInfo.systemUptime`), never wall-clock, so sleep/wake can't break the
+  FSM. **Exception:** the schedule engine is wall-clock based by necessity
+  (rules mean real times); it re-anchors on wake and applies the catch-up
+  window instead of drifting.
+- **Privacy:** no network calls anywhere except the optional chat — local
+  providers make no cloud calls; a cloud provider (REQ-CHAT-07, future) is
+  per-provider opt-in with Keychain-stored keys. No telemetry, no crash reporting.
+- **Enforcement is conservative by default:** rules ship as examples but
+  disabled; `force` is opt-in per rule; the never-close protection list always
+  wins; every decision is logged (rail 8).
+- **Registries over switches (the extensibility contract):** apps are enumerated
+  live (AppCatalog), actions/scopes dispatch through registries
+  (ActionRegistry / ScopeResolver), chat providers plug into the ProviderRegistry,
+  and settings evolve via schemaVersion migrations. A future design change — new
+  target app, new action, new chat provider — lands as a registry entry or a
+  migration, never an engine rewrite.
+- **Meeting detection degrades cleanly:** manual toggle is the contract-grade
+  fallback; missing apps (e.g. Slack not installed) are no-ops, never errors.
+- **Chat providers degrade cleanly:** each provider probes independently; the
+  bridge never bundles or requires Hermes — absent `hermes` CLI simply disables
+  provider 2 (REQ-CHAT-02/05).

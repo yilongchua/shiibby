@@ -1,0 +1,41 @@
+import Foundation
+
+// Test entry point. Each suite lives in its own file and exposes
+// `run<Name>Tests() -> [String]` (failure descriptions; empty = pass).
+// Schedule/chat suites are appended during M3/M4 integration.
+
+@discardableResult
+func report(_ name: String, _ failures: [String]) -> Bool {
+    if failures.isEmpty {
+        print("  ✓ \(name)")
+    } else {
+        print("  ✗ \(name) — \(failures.count) failure(s):")
+        for f in failures { print("      • \(f)") }
+    }
+    return failures.isEmpty
+}
+
+var allOk = true
+allOk = report("ThrowPhysics", runThrowPhysicsTests()) && allOk
+allOk = report("PettingDetector", runPettingDetectorTests()) && allOk
+allOk = report("ExitAnimation", runExitAnimationTests()) && allOk
+allOk = report("BehaviorFSM", runBehaviorFSMTests()) && allOk
+allOk = report("MeetingState", runMeetingStateTests()) && allOk
+allOk = report("WellnessNudger", runWellnessNudgerTests()) && allOk
+allOk = report("Settings persistence", runSettingsTests()) && allOk
+allOk = report("ScheduleEngine + ChromeProfiles + UndoBar", runScheduleEngineTests()) && allOk
+allOk = report("SafetyRails", runSafetyRailsTests()) && allOk
+allOk = report("AuditLog", runAuditLogTests()) && allOk
+allOk = report("AppCatalog", runAppCatalogTests()) && allOk
+allOk = report("Chat gating + registry routing", runChatGatingTests()) && allOk
+allOk = report("ProviderRegistry + Availability", runProviderRegistryTests()) && allOk
+allOk = report("HermesCLI provider", runHermesCLIProviderTests()) && allOk
+
+print("")
+if allOk {
+    print("ALL TESTS PASSED")
+    exit(0)
+} else {
+    print("FAILURES PRESENT")
+    exit(1)
+}

@@ -1,0 +1,364 @@
+import AppKit
+import SwiftUI
+
+/// App bootstrap: single-instance guard, settings load, module wiring
+/// (status bar ↔ pet ↔ focus guard ↔ bubbles ↔ wellness ↔ meeting ↔
+/// schedule ↔ chat), and the settings window.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var settings: Settings!
+    private var statusBar: StatusBarController!
+    private var petController: PetController!
+    private let focusGuard = FocusGuard()
+    private let bubbles = BubbleManager()
+    private var wellness: WellnessNudger!
+    private let meetingState = MeetingState()
+    private let meetingDetector = MeetingDetector()
+    private var settingsWindow: NSWindow?
+    private var globalKeyMonitor: Any?
+
+    // Chat (M4): registry + availability probing + bubble UI.
+    private var chatRegistry: ProviderRegistry?
+    private var chatAvailability: Availability?
+    private var chatUI: ChatBubbleController?
+    private var chatProbeTimer: Timer?
+
+    // Schedule (M3): rule store + wall-clock engine + undo UI.
+    private var ruleStore: RuleStore?
+    private var scheduleEngine: ScheduleEngine?
+    private let undoPanel = UndoBarPanel()
+    private var undoCountdownTimer: Timer?
+
+    // MARK: - lifecycle
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Single-instance guard: if another shiibby is already running, exit.
+        let bundleID = Bundle.main.bundleIdentifier ?? "local.shiibby"
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+            .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
+        if let other = others.first {
+            NSLog("shiibby: another instance (pid \(other.processIdentifier)) is running — exiting")
+            other.activate(options: [.activateIgnoringOtherApps])
+            NSApp.terminate(nil)
+            return
+        }
+
+        do {
+            try Settings.ensureDirs()
+        } catch {
+            NSLog("shiibby: could not create app-support dir: \(error)")
+        }
+        settings = Settings.load()
+
+        // Main-screen pet.
+        guard let screen = NSScreen.main else {
+            NSLog("shiibby: no screens — exiting")
+            NSApp.terminate(nil)
+            return
+        }
+
+        statusBar = StatusBarController()
+        petController = PetController(screen: screen, focusGuard: focusGuard,
+                                       bubbles: bubbles, settings: settings)
+        petController.statusItemXProvider = { [weak statusBar] in statusBar?.statusItemScreenX }
+        petController.start()
+
+        // Wellness nudges.
+        wellness = WellnessNudger()
+        wellness.onNudge = { [weak self] text in
+            self?.bubbles.show(text, duration: 10)
+        }
+        wellness.isSuppressed = { [weak self] in
+            guard let self else { return true }
+            return self.meetingState.isActive
+                || self.bubbles.suppressDragging
+                || self.bubbles.suppressFocusHidden
+        }
+        petController.wellness = wellness
+        wellness.start()
+
+        // Meeting detection → MeetingState (60 s debounce) → choreography.
+        meetingState.onChange = { [weak self] active in
+            guard let self else { return }
+            if active {
+                self.petController.handleMeetingStart()
+            } else {
+                self.petController.handleMeetingEnd()
+            }
+        }
+        meetingDetector.configure(targetBundleIds: ["com.tinyspeck.slackmacgap"],
+                                  patterns: settings.behavior.meetingPatterns)
+        meetingDetector.onSignal = { [weak self] in
+            self?.meetingState.noteActiveSignal()
+        }
+        if settings.behavior.meetingDetectionEnabled {
+            meetingDetector.start()
+        }
+        petController.meetingState = meetingState
+
+        // Status-bar wiring (exactly four top-level items).
+        statusBar.onSettings = { [weak self] in self?.openSettings() }
+        statusBar.onHideToggle = { [weak self] in
+            guard let self else { return }
+            if self.petController.isHidden {
+                self.petController.manualShow()
+            } else {
+                self.petController.manualHide()
+            }
+        }
+        statusBar.onQuit = { NSApp.terminate(nil) }
+        statusBar.onScheduleTogglePause = { [weak self] in
+            guard let self, let engine = self.scheduleEngine else { return }
+            engine.setPaused(!engine.isPaused)
+        }
+        statusBar.onScheduleOpenSettings = { [weak self] in self?.openSettings() }
+        statusBar.isPetHiddenProvider = { [weak self] in self?.petController.isHidden ?? false }
+        statusBar.isPausedProvider = { [weak self] in
+            self?.scheduleEngine?.isPaused ?? self?.settings.schedulePaused ?? false
+        }
+
+        // Best-effort global key monitor for the typing signal. Without
+        // Input-Monitoring/Accessibility permission this simply never fires —
+        // degradation is documented, fullscreen/media signals still work.
+        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { [weak self] _ in
+            self?.focusGuard.noteLocalKey()
+            self?.wellness?.noteActivity()
+        }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+            self?.focusGuard.noteLocalKey()
+            self?.wellness?.noteActivity()
+            return event
+        }
+
+        // Activity notes from mouse movement keep the wellness work-window honest.
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel]) { [weak self] _ in
+            self?.wellness?.noteActivity()
+        }
+
+        // Re-anchor on wake (schedule catch-up policy is engine-side, M3).
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(systemDidWake),
+            name: NSWorkspace.didWakeNotification, object: nil)
+
+        // Chat (REQ-CHAT-01..06): registry with two local providers,
+        // availability probing (launch + wake + 5 min while enabled), and
+        // the badge/bubble UI. Chat off by default → zero sockets until the
+        // user enables it AND a provider probes available.
+        setupChat()
+
+        // Schedule (M3): wall-clock rule engine with safety rails, 60 s
+        // undo, and append-only audit log.
+        setupSchedule()
+
+        NSLog("shiibby: launched (pid \(ProcessInfo.processInfo.processIdentifier))")
+    }
+
+    // MARK: - schedule wiring
+
+    private func setupSchedule() {
+        let store = RuleStore()
+        ruleStore = store
+        let engine = ScheduleEngine(
+            store: store,
+            catalog: AppCatalog(),
+            registry: ActionRegistry.makeDefault(),
+            executor: AppExecutor(),
+            chrome: ChromeProfiles(),
+            audit: AuditLog())
+        // Live rail signals: rail 5 meeting guard + rail 4 typing deferral.
+        engine.meetingActiveProvider = { [weak self] in
+            self?.meetingState.isActive ?? false
+        }
+        engine.typingProvider = { [weak self] in
+            self?.focusGuard.isTyping ?? false
+        }
+        // Rail 6: any executed close pops the 60 s floating undo panel.
+        engine.undo.onOffer = { [weak self] _ in self?.showUndoPanel() }
+        scheduleEngine = engine
+
+        // Menu-bar "Focus session" submenu: upcoming fire times.
+        statusBar.upcomingProvider = { [weak self] in
+            guard let engine = self?.scheduleEngine else { return [] }
+            let fmt = DateFormatter()
+            fmt.dateFormat = "EEE HH:mm"
+            return engine.upcomingFireTimes().map { entry in
+                (label: "\(entry.rule.displayName) — \(entry.rule.action) · \(fmt.string(from: entry.fireDate))",
+                 when: entry.fireDate)
+            }
+        }
+
+        engine.start()
+        let enabled = store.rules.filter { $0.enabled }.count
+        NSLog("shiibby: schedule engine started (\(store.rules.count) rules, \(enabled) enabled)")
+    }
+
+    // MARK: - undo panel (rail 6)
+
+    private var lastUndoEntryIDs: Set<UUID> = []
+
+    private func showUndoPanel() {
+        refreshUndoPanel()
+        guard undoCountdownTimer == nil else { return }
+        undoCountdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            self.refreshUndoPanel()
+            if self.undoCountdownTimer == nil { t.invalidate() }
+        }
+    }
+
+    private func refreshUndoPanel() {
+        guard let engine = scheduleEngine else { return }
+        engine.undo.pruneExpired()
+        let active = engine.undo.activeEntries()
+        guard !active.isEmpty else {
+            undoPanel.hide()
+            undoCountdownTimer?.invalidate()
+            undoCountdownTimer = nil
+            lastUndoEntryIDs = []
+            return
+        }
+        let remaining = engine.undo.remainingSeconds() ?? 0
+        let names = active.map { $0.displayName }.joined(separator: ", ")
+        let message = "✅ Closed \(names) — ↩ undo (\(remaining / 60):\(String(format: "%02d", remaining % 60)))"
+        let ids = Set(active.map { $0.id })
+        if ids != lastUndoEntryIDs {
+            lastUndoEntryIDs = ids
+            undoPanel.show(message: message) { [weak self] in
+                guard let self, let engine = self.scheduleEngine else { return }
+                engine.undo.undoAll()
+                self.undoPanel.hide()
+                self.lastUndoEntryIDs = []
+            }
+        } else {
+            undoPanel.updateMessage(message)
+        }
+    }
+
+    // MARK: - chat wiring
+
+    private func setupChat() {
+        let registry = ProviderRegistry.makeDefault(settings: settings.chat)
+        chatRegistry = registry
+        let availability = Availability(registry: registry)
+        chatAvailability = availability
+
+        let ui = ChatBubbleController(
+            registry: registry,
+            anchorProvider: { [weak self] in self?.petController.petScreenRect },
+            settings: settings.chat)
+        ui.onThinkingChange = { [weak self] on in
+            self?.petController.setChatThinking(on)
+        }
+        chatUI = ui
+        ui.start()
+
+        probeChatAvailability()
+        // 5-minute re-probe while chat is enabled (REQ-CHAT-02 cadence).
+        chatProbeTimer = Timer.scheduledTimer(
+            withTimeInterval: Availability.suggestedRepProbeInterval, repeats: true) { [weak self] _ in
+            guard let self, self.settings.chat.enabled else { return }
+            self.probeChatAvailability()
+            self.chatUI?.refreshBadge()
+        }
+    }
+
+    private func probeChatAvailability() {
+        guard let registry = chatRegistry, let availability = chatAvailability else { return }
+        // Only probe when chat is enabled — privacy gate: chat off → zero
+        // sockets/subprocesses beyond what the user already allowed.
+        guard settings.chat.enabled else {
+            registry.updateAvailability([:])
+            return
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            let snapshot = await availability.refreshAll()
+            await MainActor.run {
+                registry.updateAvailability(snapshot)
+                self.chatUI?.refreshBadge()
+            }
+        }
+    }
+
+    private var localKeyMonitor: Any?
+    private var globalMouseMonitor: Any?
+
+    @objc private func systemDidWake() {
+        NSLog("shiibby: system woke — modules re-anchor on next tick")
+        probeChatAvailability()
+        // Engine-side catch-up policy (ran-late vs missed-during-sleep)
+        // evaluates immediately on wake instead of waiting for the next
+        // 30 s tick. Idempotent per rule per day — safe to call twice.
+        scheduleEngine?.tick()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        scheduleEngine?.stop()
+        undoCountdownTimer?.invalidate()
+        chatProbeTimer?.invalidate()
+        chatUI?.stop()
+        wellness?.stop()
+        meetingDetector.stop()
+        petController?.stop()
+        if let m = globalKeyMonitor { NSEvent.removeMonitor(m) }
+        if let m = localKeyMonitor { NSEvent.removeMonitor(m) }
+        if let m = globalMouseMonitor { NSEvent.removeMonitor(m) }
+    }
+
+    /// Called by PetController when the pet arrives at the menu bar (§9).
+    func statusPulse() {
+        statusBar.pulse()
+    }
+
+    // MARK: - settings window
+
+    func openSettings() {
+        if let win = settingsWindow {
+            win.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+            styleMask: [.titled, .closable],
+            backing: .buffered, defer: false)
+        win.title = "shiibby settings"
+        win.isReleasedWhenClosed = false
+        win.center()
+        let host = NSHostingView(rootView: SettingsRootView(
+            settings: settings,
+            onSave: { [weak self] updated in
+            guard let self else { return }
+            // Engine-owned fields (rules, idempotence marks, pause, catch-up,
+            // protection list) come from the LIVE store: the engine may have
+            // marked rules fired or toggled pause since this window opened,
+            // and a stale UI snapshot must not clobber them.
+            var merged = updated
+            if let store = self.ruleStore {
+                merged.rules = store.settings.rules
+                merged.ruleLastRunDay = store.settings.ruleLastRunDay
+                merged.schedulePaused = store.settings.schedulePaused
+                merged.catchUpMinutes = store.settings.catchUpMinutes
+                merged.protectedBundleIds = store.settings.protectedBundleIds
+                try? store.replace(merged)
+            }
+            self.settings = merged
+            self.petController.applySettings(merged)
+            self.chatRegistry?.updateSettings(merged.chat)
+            self.chatUI?.updateSettings(merged.chat)
+            if merged.chat.enabled {
+                self.probeChatAvailability()
+            } else {
+                self.chatUI?.closeChatUI(cancelStream: true)
+            }
+            if self.ruleStore == nil { try? merged.save() }
+            },
+            chatStatusProvider: { [weak self] in
+                self?.chatRegistry?.availabilitySnapshot() ?? [:]
+            },
+        ))
+        win.contentView = host
+        settingsWindow = win
+        win.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}

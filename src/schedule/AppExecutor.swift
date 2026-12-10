@@ -1,0 +1,211 @@
+import AppKit
+import Foundation
+
+// MARK: - Executor seam (protocol)
+
+/// The injectable seam over AppExecutor: schedule code (SafetyRails,
+/// ActionRegistry, ChromeProfiles, ScheduleEngine) talks to this protocol,
+/// tests inject fakes, production injects the real `AppExecutor`.
+protocol AppExecuting {
+    /// Never-close protection predicate (rail 2 defense in depth), merged
+    /// list supplied by the engine from Settings.protectedBundleIds +
+    /// SafetyRails.builtInProtectedBundleIds.
+    var protectionCheck: (String) -> Bool { get set }
+
+    func open(bundleId: String) -> AppExecutor.OpenResult
+
+    /// Launch a NEW instance with command-line arguments — Chrome mechanism A
+    /// (`--user-data-dir=…` isolated instance). `completion` delivers the
+    /// launched process's PID once the system reports it (async on the main
+    /// queue); the synchronous return value only says whether the request
+    /// was accepted.
+    func openInstance(bundleId: String, arguments: [String], newInstance: Bool,
+                      completion: @escaping (pid_t?, AppExecutor.OpenResult) -> Void) -> AppExecutor.OpenResult
+
+    /// Close by bundleId, or by exact PID when given (Chrome isolated
+    /// instance — mechanism A: that exact process only, never any other
+    /// Chrome process). Graceful `terminate()` first; `SIGKILL` only when
+    /// `force` is true AND the app survived the grace period.
+    func close(bundleId: String, pid: pid_t?, force: Bool) -> AppExecutor.CloseResult
+
+    func isRunning(bundleId: String) -> Bool
+    func isPIDAlive(_ pid: pid_t) -> Bool
+}
+
+// MARK: - App executor (the ONLY module that opens/closes apps)
+
+final class AppExecutor: AppExecuting {
+    /// Grace period before a force kill is considered (seconds).
+    static let gracePeriodSeconds: TimeInterval = 10
+
+    enum CloseResult: Equatable {
+        case closed                      // graceful terminate succeeded (or app already gone)
+        case forceKilled                 // force: true + survived grace → SIGKILL
+        case deferredBlockedByDialog     // grace expired, app still alive, force: false → defer
+        case notRunning                  // nothing to close
+        case refusedProtected            // protection list (defense in depth)
+        case failed(String)              // could not even send the terminate request
+    }
+
+    enum OpenResult: Equatable {
+        case opened
+        case alreadyRunning
+        case failed(String)
+    }
+
+    /// Injectable protection check (SafetyRails supplies the merged list:
+    /// Settings.protectedBundleIds + built-in defaults). Tests inject fakes.
+    var protectionCheck: (String) -> Bool = { _ in false }
+
+    private let workspace: NSWorkspace
+
+    init(workspace: NSWorkspace = .shared) {
+        self.workspace = workspace
+    }
+
+    // MARK: open
+
+    /// Launch an app by bundleId. Idempotent: if it is already running, the
+    /// existing instance is reported (`alreadyRunning`) and nothing is spawned.
+    func open(bundleId: String) -> OpenResult {
+        guard let url = workspace.urlForApplication(withBundleIdentifier: bundleId) else {
+            return .failed("app-not-found:\(bundleId)")
+        }
+        if let running = workspace.runningApplications.first(where: { $0.bundleIdentifier == bundleId }),
+           !running.isTerminated {
+            return .alreadyRunning
+        }
+        var error: (any Error)?
+        workspace.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration(), completionHandler: { _, err in
+            error = err
+        })
+        // openApplication's completion is async on the main queue; for the
+        // synchronous contract we treat "no immediate error" as opened and
+        // let the catalog's isRunning be the source of truth afterwards.
+        if let error = error {
+            return .failed("open-failed:\(error.localizedDescription)")
+        }
+        return .opened
+    }
+
+    func openInstance(bundleId: String, arguments: [String], newInstance: Bool,
+                      completion: @escaping (pid_t?, AppExecutor.OpenResult) -> Void) -> AppExecutor.OpenResult {
+        guard let url = workspace.urlForApplication(withBundleIdentifier: bundleId) else {
+            let result = AppExecutor.OpenResult.failed("app-not-found:\(bundleId)")
+            completion(nil, result)
+            return result
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = newInstance
+        config.arguments = arguments
+        var error: (any Error)?
+        workspace.openApplication(at: url, configuration: config, completionHandler: { app, err in
+            error = err
+            completion(app?.processIdentifier, err == nil ? .opened : .failed("open-instance-failed:\(err?.localizedDescription ?? "unknown")"))
+        })
+        if let error = error {
+            return .failed("open-instance-failed:\(error.localizedDescription)")
+        }
+        return .opened
+    }
+
+    // MARK: running state
+
+    func isRunning(bundleId: String) -> Bool {
+        workspace.runningApplications.contains { $0.bundleIdentifier == bundleId && !$0.isTerminated }
+    }
+
+    func isPIDAlive(_ pid: pid_t) -> Bool {
+        // POSIX ground truth: NSWorkspace's list refreshes via main-queue
+        // notifications and can lag behind an actual exit (live-spike
+        // finding 2026-12-11), so never trust it alone for "is this PID
+        // still running".
+        AppExecutor.processExists(pid)
+    }
+
+    // MARK: close
+
+    /// Close an app by bundleId.
+    ///
+    /// Order of operations (REQ-SCH-03, rail 3):
+    /// 1. protection list → refuse (defense in depth; rail 2 already blocked)
+    /// 2. not running → `.notRunning`
+    /// 3. `terminate()` (graceful quit request; app may show a save dialog)
+    /// 4. poll up to `gracePeriodSeconds`; gone → `.closed`
+    /// 5. still alive + `force: true` → `SIGKILL` → `.forceKilled`
+    /// 6. still alive + `force: false` → `.deferredBlockedByDialog` (never kill)
+    ///
+    /// - Parameter pid: optional specific process (Chrome isolated instance,
+    ///   mechanism A). When given, that exact process is terminated — never
+    ///   any other Chrome process.
+    func close(bundleId: String, pid: pid_t? = nil, force: Bool = false) -> CloseResult {
+        if protectionCheck(bundleId) {
+            return .refusedProtected
+        }
+
+        let target: NSRunningApplication?
+        if let pid = pid {
+            // Only ever terminate a process we were explicitly pointed at.
+            target = workspace.runningApplications.first { $0.processIdentifier == pid }
+        } else {
+            target = workspace.runningApplications.first { $0.bundleIdentifier == bundleId && !$0.isTerminated }
+        }
+
+        guard let app = target, !app.isTerminated else {
+            return .notRunning
+        }
+
+        // Graceful first: a polite quit request. The app can save documents,
+        // show "unsaved changes", or refuse.
+        guard app.terminate() else {
+            // terminate() rejected: the app may already be gone or mid-quit.
+            if !AppExecutor.processExists(app.processIdentifier) { return .closed }
+            if force {
+                kill(app.processIdentifier, SIGKILL)
+                _ = waitForExit(app: app, seconds: 2)
+                return .forceKilled
+            }
+            return .failed("terminate-request-rejected:\(bundleId)")
+        }
+
+        if waitForExit(app: app, seconds: Self.gracePeriodSeconds) {
+            return .closed
+        }
+
+        // Grace expired and the app is still alive (likely a dialog).
+        if force {
+            // Opt-in kill: SIGKILL the exact process we pointed at.
+            kill(app.processIdentifier, SIGKILL)
+            _ = waitForExit(app: app, seconds: 2)
+            return .forceKilled
+        }
+        return .deferredBlockedByDialog
+    }
+
+    /// Poll until the process is gone or the deadline passes.
+    ///
+    /// Uses `kill(pid, 0)` as the ground truth: `NSRunningApplication
+    /// .isTerminated` is refreshed via main-queue NSWorkspace notifications,
+    /// which cannot be delivered while this (possibly main-thread) poll loop
+    /// sleeps — live-spike finding 2026-12-11: graceful closes of Chrome and
+    /// Calculator both actually exited in <1 s yet `isTerminated` stayed
+    /// false for the whole 10 s grace period. `isTerminated` is still checked
+    /// as a fast path.
+    private func waitForExit(app: NSRunningApplication, seconds: TimeInterval) -> Bool {
+        let pid = app.processIdentifier
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if app.isTerminated || !AppExecutor.processExists(pid) { return true }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        return app.isTerminated || !AppExecutor.processExists(pid)
+    }
+
+    /// POSIX process existence — runloop-independent ground truth.
+    /// ESRCH → gone; EPERM → exists but not signalable by us (still alive).
+    static func processExists(_ pid: pid_t) -> Bool {
+        guard pid > 0 else { return false }
+        if kill(pid, 0) == 0 { return true }
+        return errno == EPERM
+    }
+}
