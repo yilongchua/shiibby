@@ -10,7 +10,7 @@ import AppKit
 ///  - run the menu-bar exit/entrance choreography (runs into the menu bar)
 ///  - wire bubbles (jokes, nudges, meeting notices)
 final class PetController {
-    private let screen: NSScreen
+    private var screen: NSScreen
     private let panel = PetPanel.makePetPanel()
     private let view = PetView(frame: NSRect(x: 0, y: 0, width: 200, height: 200))
     private let animator = PetAnimator()
@@ -126,6 +126,25 @@ final class PetController {
     /// Screen-local coordinates: origin at the screen's bottom-left, y-up.
     private func screenLocalBounds() -> CGRect {
         CGRect(x: 0, y: 0, width: screen.frame.width, height: screen.frame.height)
+    }
+
+    /// Wireframes §4 (v0 slice): the pet follows the user's drag across
+    /// displays. On release, re-anchor the coordinate frame to the screen
+    /// under the pet's feet so it STAYS where it was dropped instead of
+    /// snapping back to the launch screen. (Full §4 — one window per screen
+    /// with shared roaming state — stays a later milestone; this is the
+    /// single-pet version.) Called before releaseDrag, so the FSM is still
+    /// `.dragging` and setDraggedPosition accepts the converted position.
+    private func reanchorToScreenUnderFeet() {
+        let feetGlobal = NSPoint(x: panel.frame.midX,
+                                 y: panel.frame.minY + feetOffset)
+        guard let target = NSScreen.screens.first(where: { $0.frame.contains(feetGlobal) }),
+              target.frame != screen.frame else { return }
+        let feetX = screen.frame.minX + fsm.x
+        let feetY = screen.frame.minY + fsm.y
+        screen = target
+        fsm.setDraggedPosition(x: feetX - target.frame.minX,
+                               y: max(0, feetY - target.frame.minY))
     }
 
     private func screenToLocalX(_ globalX: CGFloat) -> CGFloat {
@@ -293,6 +312,7 @@ final class PetController {
             guard let self else { return }
             self.bubbles.suppressDragging = false
             self.bubbles.pumpIfCleared()
+            self.reanchorToScreenUnderFeet()
             self.fsm.releaseDrag(vx: vx, vy: vy, bounds: self.screenLocalBounds())
         }
         interaction.onKey = { [weak self] in

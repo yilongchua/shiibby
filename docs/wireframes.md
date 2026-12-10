@@ -110,6 +110,14 @@ Each window's Canvas clips to its screen rect and translates by
 screenOffset, so a single roaming pet appears seamless across monitors.
 ```
 
+**Home-screen rule (REQ-PET-04, user directive 2026-12-11):** at launch the
+pet homes on the **Built-in Display** when multiple displays are present;
+with a single display, that display. Never `NSScreen.main` (it follows the
+key window / menu bar). Full per-screen roaming above is the end state; the
+v0 slice ships home selection + **drag re-anchoring** — dropping/throwing the
+pet onto another screen moves its coordinate frame to that screen and it
+stays there (walks, corner-parks, and edge-hides on the new screen).
+
 ## 5. Schedule enforcement (the core feature)
 
 Enforcement is **rule-based scheduling**, not focus sessions. The user creates

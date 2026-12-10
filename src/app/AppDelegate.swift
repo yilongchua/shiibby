@@ -49,12 +49,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         settings = Settings.load()
 
-        // Main-screen pet.
-        guard let screen = NSScreen.main else {
+        // Home-screen pet (REQ-PET-04): Built-in Display when multiple
+        // displays exist; the only screen otherwise. Never NSScreen.main —
+        // it follows the key window and can land on an external display.
+        guard let screen = Self.homeScreen() else {
             NSLog("shiibby: no screens — exiting")
             NSApp.terminate(nil)
             return
         }
+        NSLog("shiibby: home screen = \(screen.localizedName)")
 
         statusBar = StatusBarController()
         petController = PetController(screen: screen, focusGuard: focusGuard,
@@ -307,6 +310,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Called by PetController when the pet arrives at the menu bar (§9).
     func statusPulse() {
         statusBar.pulse()
+    }
+
+    // MARK: - home screen (REQ-PET-04)
+
+    /// Home-screen selection: Built-in Display when multiple displays exist;
+    /// the only screen otherwise. Never `NSScreen.main` — it follows the key
+    /// window / menu bar and can land on an external display.
+    static func homeScreen() -> NSScreen? {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return nil }
+        if screens.count == 1 { return screens[0] }
+        // Multiple displays: prefer the built-in one (CoreGraphics ground
+        // truth via the screen's CGDirectDisplayID).
+        for s in screens {
+            if let num = s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+               CGDisplayIsBuiltin(num.uint32Value) != 0 {
+                return s
+            }
+        }
+        // No builtin flagged (e.g. desktop Mac, all-external): name heuristic,
+        // then the first screen.
+        return screens.first { $0.localizedName.localizedCaseInsensitiveContains("built-in") }
+            ?? screens[0]
     }
 
     // MARK: - settings window
