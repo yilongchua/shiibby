@@ -65,7 +65,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 
 | File | Owns | Key API / types | Notes |
 |------|------|-----------------|-------|
-| `PetWindow.swift` | Transparent `NSPanel` per screen: floating level, non-activating, all Spaces, mouse pass-through except pet rect | `NSPanel`, `NSWindow.Level` | Never key/main window; focus stealing is a phase-gate failure |
+| `PetWindow.swift` | Transparent `NSPanel` per screen: Dock+1 level (above the Dock band so a perched pet's feet stay visible), non-activating, all Spaces, mouse pass-through except pet rect | `NSPanel`, `NSWindow.Level`, `CGWindowLevelForKey` | Never key/main window; focus stealing is a phase-gate failure |
 | `PetView.swift` | Drawing surface; sprite blit + flip + scale transitions | `NSView` (AppKit) | SwiftUI Canvas acceptable *inside* the view; window chrome stays AppKit |
 | `PetSprite.swift` | Frame atlas loading; animation table (row / frames / fps per behavior); skin = atlas + table | — | Skin switch (M4) swaps atlas + table at runtime, no restart |
 | `PetAnimator.swift` | 60 fps loop on `CVDisplayLink`, monotonic clock | `CVDisplayLink` | Sleep/wake safe by design (monotonic time, never wall-clock) |

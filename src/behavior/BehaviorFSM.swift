@@ -26,6 +26,9 @@ enum OneShotBehavior: Equatable {
     }
 }
 
+/// Why a body is airborne — the controller picks the animation from this.
+enum AirLaunchKind: Equatable { case dropped, thrown, dockJump }
+
 enum Behavior: Equatable {
     case idle
     case walk
@@ -79,6 +82,10 @@ struct BehaviorFSM {
     static let edgePeekWidth: CGFloat = 24      // px of dog left visible at edge
     static let emergeDuration: CGFloat = 0.8    // s hop-back emergence
     static let emergeHopIn: CGFloat = 150       // px inward on emergence
+    // REQ-BEH-08 dock perch & jump-off.
+    static let dockJumpChance: CGFloat = 0.10   // autonomous leap-off chance per walk end
+    static let dockJumpLift: CGFloat = 380      // px/s upward launch velocity
+    static let dockJumpHopRange: ClosedRange<CGFloat> = 70...160  // px/s horizontal drift
 
     // MARK: state
 
@@ -100,6 +107,8 @@ struct BehaviorFSM {
     private var walkTarget: CGFloat = 0
     private var cornerReached = false
     private var airBody: ThrowPhysics.Body?
+    /// Why the current airborne body launched (animation hint for the controller).
+    private(set) var airLaunchKind: AirLaunchKind = .dropped
     private var edgeEmergeFired = false
     private var edgeEmergeFrom: CGFloat = 0
     private var edgeEmergeTo: CGFloat = 0
@@ -251,8 +260,34 @@ struct BehaviorFSM {
     mutating func releaseDrag(vx: CGFloat, vy: CGFloat, bounds: CGRect) {
         guard behavior == .dragging else { return }
         airBody = ThrowPhysics.launch(x: x, y: y, vx: vx, vy: vy)
+        airLaunchKind = .thrown
         behavior = .airborne
         behaviorTime = 0
+    }
+
+    /// REQ-BEH-08 "jump off the dock": a physical leap from the current perch.
+    /// Launches the body upward + sideways; the existing airborne physics
+    /// carries it back down to the floor (Dock top) with a landing squash.
+    /// Only fires from grounded states. Returns true when it fired.
+    @discardableResult
+    mutating func beginDockJump(direction: CGFloat? = nil) -> Bool {
+        switch behavior {
+        case .idle, .walk, .oneShot, .cornerParked, .edgeHide:
+            break
+        default:
+            return false
+        }
+        let dir: CGFloat = direction ?? (rng() < 0.5 ? -1 : 1)
+        let hop = Self.dockJumpHopRange.lowerBound
+            + rng() * (Self.dockJumpHopRange.upperBound - Self.dockJumpHopRange.lowerBound)
+        airLaunchKind = .dockJump
+        airBody = ThrowPhysics.launch(x: x, y: max(y, 0), vx: dir * hop, vy: Self.dockJumpLift)
+        behavior = .airborne
+        behaviorTime = 0
+        squash = 0
+        cornerWait = BehaviorFSM.cornerHideAfter
+        edgeWait = BehaviorFSM.edgeWaitAfter
+        return true
     }
 
     /// Meeting start / manual hide → run into the menu bar (§9).
@@ -273,6 +308,7 @@ struct BehaviorFSM {
         behaviorTime = 0
         y = max(screenTop, 0)
         airBody = ThrowPhysics.launch(x: x, y: y, vx: 0, vy: 0)
+        airLaunchKind = .dropped
         riseProgress = 0
         squash = 0
     }
@@ -354,7 +390,14 @@ struct BehaviorFSM {
             stepTowardWalk(ctx: ctx, d: d)
             if abs(x - walkTarget) < 2 {
                 x = walkTarget
-                behavior = BehaviorFSM.restRoll(rng())
+                // REQ-BEH-08: sometimes leap off the dock perch instead of
+                // resting. Gated as rng() > 1 - chance so deterministic test
+                // rng (0.0 / 0.5) never trips it.
+                if rng() > 1.0 - BehaviorFSM.dockJumpChance {
+                    _ = beginDockJump()
+                } else {
+                    behavior = BehaviorFSM.restRoll(rng())
+                }
                 behaviorTime = 0
                 idleWait = 0
                 nextWalkIn = Self.rollIdleBeforeWalk(rng)

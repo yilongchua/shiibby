@@ -407,7 +407,7 @@ final class ChatBubbleController {
                                  styleMask: [.borderless],
                                  backing: .buffered, defer: false)
         panel.isFloatingPanel = true
-        panel.level = .floating
+        panel.level = PanelLevels.overlay
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.isOpaque = false

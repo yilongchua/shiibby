@@ -253,6 +253,62 @@ func runBehaviorFSMTests() -> [String] {
     // Pet back inside the screen.
     expect(fsm.x > 40 && fsm.x < 1400, "emergence hops inward (x=\(fsm.x))", &f)
 
+    // 13. REQ-BEH-08 dock jump: launch → arc → land back on the floor.
+    //     Deterministic rng 0.5 → direction +1, hop = midpoint of range.
+    fsm = BehaviorFSM(x: 700, rng: { 0.5 })
+    expect(fsm.beginDockJump(), "dock jump fires from idle", &f)
+    if case .airborne = fsm.behavior {} else {
+        f.append("dock jump → airborne, got \(fsm.behavior)")
+    }
+    expect(fsm.airLaunchKind == .dockJump, "airLaunchKind records dockJump", &f)
+    // Apex ≈ lift²/(2g) = 380²/1120 ≈ 129 px above the floor.
+    var sawApex = false
+    var sawLandedJump = false
+    var settledJump = false
+    for _ in 0..<300 {
+        let evts = fsm.tick(dt: 1.0 / 60.0, ctx: testCtx())
+        if fsm.y > 100 { sawApex = true }
+        for e in evts {
+            if case .landed = e { sawLandedJump = true }
+        }
+        if case .settle = fsm.behavior { settledJump = true; break }
+    }
+    expect(sawApex, "dock jump reaches its apex (y > 100)", &f)
+    expect(sawLandedJump, "dock jump landed event fired", &f)
+    expect(settledJump, "dock jump settles back on the floor", &f)
+    expectNear(fsm.y, 0, 0.001, "dock jump ends grounded at y=0", &f)
+    // Jumped sideways: x moved from the launch point within drift bounds
+    // (70–160 px/s over ~1.4 s of airtime ≈ 100–220 px).
+    expect(fsm.x > 700 && fsm.x < 1000, "dock jump drifted right (x=\(fsm.x))", &f)
+
+    // 14. REQ-BEH-08 gating: the autonomous walk-end leap never trips on
+    //     deterministic test rng (0.5 must stay under the >0.90 threshold).
+    //     Run a full idle → walk → walk-end cycle and prove the walk ended
+    //     WITHOUT a dock jump (otherwise the test would be vacuous).
+    expect(BehaviorFSM.dockJumpChance == 0.10, "dock jump chance is 10%", &f)
+    fsm = BehaviorFSM(x: 700, rng: { 0.5 })
+    var walkedThisCycle = false
+    var sawWalkEnd = false
+    var jumpedOnRest = false
+    for _ in 0..<500 {  // 50 s at 0.1 ticks: idle wait ≈16.5 s + walk ≈6 s
+        _ = fsm.tick(dt: 0.1, ctx: testCtx())
+        if case .walk = fsm.behavior { walkedThisCycle = true }
+        if walkedThisCycle, case .idle = fsm.behavior { sawWalkEnd = true }
+        if fsm.airLaunchKind == .dockJump && fsm.behavior == .airborne {
+            jumpedOnRest = true
+            break
+        }
+    }
+    expect(walkedThisCycle && sawWalkEnd, "a walk actually completed (test is not vacuous)", &f)
+    expect(!jumpedOnRest, "rng 0.5 never triggers the autonomous dock jump", &f)
+
+    // 15. REQ-BEH-08: beginDockJump is rejected from non-grounded states.
+    fsm = BehaviorFSM(x: 700)
+    fsm.beginDrag()
+    expect(!fsm.beginDockJump(), "no dock jump while dragging", &f)
+    fsm.releaseDrag(vx: 0, vy: 0, bounds: testBounds)
+    expect(!fsm.beginDockJump(), "no dock jump while airborne", &f)
+
     return f
 }
 

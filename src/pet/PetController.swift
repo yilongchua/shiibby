@@ -57,7 +57,7 @@ final class PetController {
         view.interaction = interaction
 
         panel.contentView = view
-        positionPanel(feetGlobalX: startX, feetGlobalY: screen.frame.minY)
+        positionPanel(feetGlobalX: startX, feetGlobalY: screen.frame.minY + dockFloorOffset)
         applySettings(settings)
         wireInteraction()
         bubbles.setAnchorProvider { [weak self] in
@@ -128,6 +128,15 @@ final class PetController {
         CGRect(x: 0, y: 0, width: screen.frame.width, height: screen.frame.height)
     }
 
+    /// REQ-BEH-08: height of the Dock band above the screen bottom. When the
+    /// Dock sits at the bottom this is the pet's floor — it stands ON TOP of
+    /// the Dock; 0 when the Dock is hidden, docked to a side, or absent.
+    /// Recomputed every tick, so Dock size/orientation changes are tracked
+    /// live (the pet rides the Dock up as it appears).
+    private var dockFloorOffset: CGFloat {
+        max(0, screen.visibleFrame.minY - screen.frame.minY)
+    }
+
     /// Wireframes §4 (v0 slice): the pet follows the user's drag across
     /// displays. On release, re-anchor the coordinate frame to the screen
     /// under the pet's feet so it STAYS where it was dropped instead of
@@ -142,9 +151,11 @@ final class PetController {
               target.frame != screen.frame else { return }
         let feetX = screen.frame.minX + fsm.x
         let feetY = screen.frame.minY + fsm.y
+        // The target screen's own Dock band is its floor there (REQ-BEH-08).
+        let targetOffset = max(0, target.visibleFrame.minY - target.frame.minY)
         screen = target
         fsm.setDraggedPosition(x: feetX - target.frame.minX,
-                               y: max(0, feetY - target.frame.minY))
+                               y: max(0, feetY - target.frame.minY - targetOffset))
     }
 
     private func screenToLocalX(_ globalX: CGFloat) -> CGFloat {
@@ -204,7 +215,9 @@ final class PetController {
             anim = .hidden
             alpha = 0
         case .airborne:
-            anim = .falling
+            // REQ-BEH-08: a dock jump shows the jump animation on the way up;
+            // drops and throws keep the falling animation.
+            anim = (fsm.airLaunchKind == .dockJump) ? .jump : .falling
         case .dragging:
             anim = .dragged
         default:
@@ -240,9 +253,10 @@ final class PetController {
 
         // Position the panel from the feet: the dog's feet sit at
         // y = feetBaseline inside the 200-pt canvas, so the panel origin is
-        // (feetX - width/2, feetY - feetBaseline).
+        // (feetX - width/2, feetY - feetBaseline). REQ-BEH-08: the floor is
+        // the Dock top when the Dock is at the bottom of the screen.
         let feetGlobalX = screen.frame.minX + fsm.x
-        let feetGlobalY = screen.frame.minY + fsm.y
+        let feetGlobalY = screen.frame.minY + dockFloorOffset + fsm.y
         positionPanel(feetGlobalX: feetGlobalX, feetGlobalY: feetGlobalY,
                       scale: scale, alpha: alpha)
 
@@ -280,7 +294,10 @@ final class PetController {
             _ = self.fsm.handleClick()
         }
         interaction.onDoubleClick = { [weak self] in
-            guard let self, self.settings.behavior.jokesEnabled else { return }
+            guard let self else { return }
+            // REQ-BEH-08: double-click = leap off the perch.
+            _ = self.fsm.beginDockJump()
+            guard self.settings.behavior.jokesEnabled else { return }
             self.bubbles.show(BubbleText.random(BubbleText.jokes), duration: 8)
         }
         interaction.onPetted = { [weak self] in
@@ -300,10 +317,12 @@ final class PetController {
         }
         interaction.onDragMoved = { [weak self] windowOrigin, _ in
             guard let self else { return }
-            // Panel origin (global) → FSM screen-local feet position:
-            // feet global Y = origin.y + feetBaseline; local = global - screen.minY.
+            // Panel origin (global) → FSM screen-local feet position, relative
+            // to the Dock-top floor (REQ-BEH-08): feet global Y = origin.y +
+            // feetBaseline; local = global - screen.minY - dockOffset.
             let localX = windowOrigin.x + PetSprite.canvasSize.width / 2 - self.screen.frame.minX
-            let localY = windowOrigin.y + PetSprite.feetBaseline - self.screen.frame.minY
+            let localY = windowOrigin.y + PetSprite.feetBaseline
+                - self.screen.frame.minY - self.dockFloorOffset
             self.fsm.setDraggedPosition(x: localX, y: max(0, localY))
             // Move the panel while dragging.
             self.panel.setFrameOrigin(windowOrigin)

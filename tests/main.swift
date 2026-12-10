@@ -30,6 +30,7 @@ allOk = report("AppCatalog", runAppCatalogTests()) && allOk
 allOk = report("Chat gating + registry routing", runChatGatingTests()) && allOk
 allOk = report("ProviderRegistry + Availability", runProviderRegistryTests()) && allOk
 allOk = report("HermesCLI provider", runHermesCLIProviderTests()) && allOk
+allOk = report("Panel levels (Dock perch z-order)", runPanelLevelTests()) && allOk
 
 print("")
 if allOk {

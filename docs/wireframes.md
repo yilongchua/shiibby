@@ -32,7 +32,8 @@ Desktop (full screen)
 Window properties (all pet + bubble windows):
 
 - `NSPanel`, borderless, `nonactivatingPanel` — clicks never change the frontmost app
-- level: floating (above normal windows, below menu bar)
+- level: Dock + 1 (above the Dock's band so a perched pet's feet stay visible —
+  REQ-BEH-08; below the menu bar)
 - `canJoinAllSpaces` + `fullScreenAuxiliary` — visible on every Space, next to fullscreen apps
 - transparent background, no shadow on pet window; shadow on bubble only
 - pet window: mouse events ON; bubble window: `ignoresMouseEvents = YES`
@@ -92,6 +93,29 @@ stateDiagram-v2
 
 Weights are per-decision rolls after each behavior ends (rest roll: 88% idle,
 7% cute, 4% wave, 1% review). Walk targets 140–360 px at ~42 px/s.
+
+### Dock perch & jump-off (REQ-BEH-08)
+
+When the Dock occupies the bottom of a display, its top surface is the pet's
+floor: the controller renders feet at `screen.bottom + dockInset + fsm.y`, so
+the pet perches on the Dock and every landing (drag release, menu-bar re-entry,
+jump) settles on the Dock top. The FSM still treats its floor as `y = 0`; the
+Dock offset lives entirely in the controller, so physics and behavior are
+unchanged. If the Dock is hidden, docked to a side, or absent, the inset is 0
+and the pet walks the screen bottom as before.
+
+*Jump off the dock* reuses the airborne physics: `beginDockJump()` launches the
+body upward (~380 px/s → ~130 px apex) with a random sideways drift
+(70–160 px/s), and gravity carries it back to the Dock top with the usual
+landing squash + settle. It fires autonomously on ~10% of walk completions and
+on demand from a double-click.
+
+Z-order: the Dock's own window sits at level 20, so the pet panel renders at
+Dock + 1 — otherwise the Dock band paints over the paws and the pet looks
+clipped even with a correct floor. Bubbles, the chat panel and the undo bar
+render at Dock + 2 (above the pet, below the menu bar at 24). The pet window
+stays click-through outside the dog rect (`PetView.hitTest` returns nil), so
+Dock icons underneath remain usable.
 
 ## 4. Multi-screen roaming
 

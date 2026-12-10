@@ -85,9 +85,10 @@ Depends on: Phase 1. Parallelizable with Phase 3.
 | 2.6 | Bubble manager: queue, suppression flags (focus/meeting/drag/visible), show/hide timers | `src/behavior/BubbleManager.swift` | REQ-BEH-06 (infra) | unit test on queue ordering + suppression |
 | 2.7 | Wellness nudges: hourly, gated on input activity within last 5 min | `src/behavior/WellnessNudger.swift` | REQ-BEH-06 | manual checklist (activity → nudge fires; idle → suppressed) |
 | 2.8 | Manual meeting-mode toggle on pet right-click (instant hide for now; animation lands in M4) | `src/behavior/InteractionHandler.swift`, `src/meeting/MeetingState.swift` | REQ-BEH-07 | toggle hides + suppresses bubbles until off |
+| 2.9 | Dock perch & jump-off: floor = Dock top (`visibleFrame` bottom inset, controller-side; FSM floor stays 0); `beginDockJump()` physical leap (380 px/s lift + 70–160 px/s drift, lands with squash); autonomous ~10% at walk ends + double-click trigger; pet panel level = Dock+1 (feet draw over the Dock band), bubbles/chat/undo bar = Dock+2 | `src/pet/PetController.swift`, `src/behavior/BehaviorFSM.swift`, `src/pet/PetWindow.swift` | REQ-BEH-08 | FSM unit tests (launch/land/gate) + window-level tests + live Dock-top screenshot (feet visible on Dock top) |
 
-**Phase gate (M2 acceptance):** REQ-BEH-01..07 checklist passes; never steals
-focus; hides while typing, returns after.
+**Phase gate (M2 acceptance):** REQ-BEH-01..08 checklist passes; never steals
+focus; hides while typing, returns after; pet stands on the Dock top, not in it.
 
 ---
 

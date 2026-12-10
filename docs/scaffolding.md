@@ -168,7 +168,8 @@ codesign --force --sign - build/shiibby.app
 - **One module, no package manager.** All sources compile together; zero external
   dependencies. Revisit SwiftPM only if tests grow unwieldy.
 - **AppKit for the overlay, SwiftUI only for settings.** The pet window must stay
-  a lightweight `NSPanel` (non-activating, floating level); SwiftUI Canvas is fine
+  a lightweight `NSPanel` (non-activating, Dock+1 level — above the Dock's band
+  so a perched pet stays visible); SwiftUI Canvas is fine
   for drawing inside it, but the window chrome stays AppKit.
 - **Settings live in JSON** at `~/Library/Application Support/shiibby/settings.json`
   with a `schemaVersion` (additive migrations on load); the schedule audit log is

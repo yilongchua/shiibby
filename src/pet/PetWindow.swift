@@ -1,8 +1,21 @@
 import AppKit
 
+/// Window levels (REQ-BEH-08): the pet must draw above the Dock's own window
+/// (level 20) so a perched pet's feet stay visible on the Dock top; transient
+/// overlays (bubbles, chat, undo bar) draw one level higher. All stay below
+/// the menu bar (24) and status items (25).
+enum PanelLevels {
+    /// The Dock's window level — queried, not hardcoded.
+    static let dock = Int(CGWindowLevelForKey(.dockWindow))
+    /// Pet panel: Dock + 1.
+    static let pet = NSWindow.Level(rawValue: dock + 1)
+    /// Bubbles / chat panel / undo bar: Dock + 2.
+    static let overlay = NSWindow.Level(rawValue: dock + 2)
+}
+
 /// Borderless, non-activating overlay panel for the pet (wireframes §1):
 /// clicks never change the frontmost app; visible on every Space, next to
-/// fullscreen apps; floating level; transparent; mouse events ON.
+/// fullscreen apps; Dock+1 level; transparent; mouse events ON.
 final class PetPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -14,7 +27,7 @@ final class PetPanel: NSPanel {
             backing: .buffered,
             defer: false)
         panel.isFloatingPanel = true
-        panel.level = .floating
+        panel.level = PanelLevels.pet
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
@@ -28,8 +41,9 @@ final class PetPanel: NSPanel {
     }
 }
 
-/// Bubble panel: same window properties but ignoresMouseEvents = true and a
-/// shadow (wireframes §1). Managed by BubbleManager.
+/// Bubble panel: same window properties but Dock+2 level (above the pet),
+/// ignoresMouseEvents = true and a shadow (wireframes §1). Managed by
+/// BubbleManager.
 final class BubblePanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
@@ -41,7 +55,7 @@ final class BubblePanel: NSPanel {
             backing: .buffered,
             defer: false)
         panel.isFloatingPanel = true
-        panel.level = .floating
+        panel.level = PanelLevels.overlay
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = true

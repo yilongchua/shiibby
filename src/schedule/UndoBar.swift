@@ -143,7 +143,7 @@ final class UndoBarPanel {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 56),
                             styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
-        panel.level = .floating
+        panel.level = PanelLevels.overlay
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
         panel.hasShadow = true
