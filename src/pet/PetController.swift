@@ -25,6 +25,13 @@ final class PetController {
     /// Live status-item x (screen coords) for the menu-bar exit target;
     /// StatusBarController sets this.
     var statusItemXProvider: (() -> CGFloat?) = { nil }
+    /// REQ-BEH-09: platform surfaces the pet can stand on (e.g. desktop folder
+    /// icon tops), in FSM screen-local space (y-up, origin at the screen's
+    /// bottom-left, y = 0 at the floor/Dock top). Fed by a position source —
+    /// Accessibility reader, .DS_Store parse, or manual placement — chosen
+    /// separately; empty (default) = floor-only. Polled every tick, so the
+    /// provider must stay cheap (cache internally).
+    var platformProvider: () -> [Platform] = { [] }
     /// Wellness nudger reference (activity notes + suppression).
     weak var wellness: WellnessNudger?
     /// Meeting state feeds suppression + choreography triggers.
@@ -116,7 +123,8 @@ final class PetController {
             statusItemX: statusItemXProvider().map { screenToLocalX($0) },
             screenTop: screen.frame.height,
             walksEnabled: settings.behavior.walksEnabled,
-            focusSuppressed: focusGuard.shouldHide)
+            focusSuppressed: focusGuard.shouldHide,
+            platforms: platformProvider())
 
         let events = fsm.tick(dt: dt, ctx: ctx)
         handle(events: events)

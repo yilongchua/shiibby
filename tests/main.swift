@@ -31,6 +31,8 @@ allOk = report("Chat gating + registry routing", runChatGatingTests()) && allOk
 allOk = report("ProviderRegistry + Availability", runProviderRegistryTests()) && allOk
 allOk = report("HermesCLI provider", runHermesCLIProviderTests()) && allOk
 allOk = report("Panel levels (Dock perch z-order)", runPanelLevelTests()) && allOk
+allOk = report("Platform physics (icon perching)", runPlatformPhysicsTests()) && allOk
+allOk = report("Platform FSM (stand / drop / stroll)", runPlatformFSMTests()) && allOk
 
 print("")
 if allOk {

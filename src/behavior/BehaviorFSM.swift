@@ -10,6 +10,9 @@ struct BehaviorFSMContext {
     var screenTop: CGFloat = 0
     var walksEnabled: Bool = true
     var focusSuppressed: Bool = false   // typing / fullscreen / media frontmost
+    /// REQ-BEH-09: platform surfaces above the floor (e.g. desktop folder-icon
+    /// tops), same y-up screen-local space. Empty = floor-only (v0 behaviour).
+    var platforms: [Platform] = []
 }
 
 enum OneShotBehavior: Equatable {
@@ -341,14 +344,26 @@ struct BehaviorFSM {
         }
         if behavior == .focusHidden || behavior == .hidden { return events }
 
+        // REQ-BEH-09: platform support. A grounded pet above the floor that is
+        // no longer over a platform (walked off, or the platform moved away)
+        // drops. No-op on the floor / with no platforms, so v0 is unchanged.
+        switch behavior {
+        case .idle, .walk, .cornerParked, .edgeHide, .oneShot:
+            applyPlatformSupport(ctx: ctx)
+        default:
+            break
+        }
+
         switch behavior {
         case .idle, .cornerParked:
             cornerWait = max(0, cornerWait - d)
             if behavior == .idle {
                 idleWait += d
-                if cornerWait <= 0 && ctx.walksEnabled {
+                if cornerWait <= 0 && ctx.walksEnabled && standingPlatform(ctx) == nil {
                     // Ignored for 5 min (REQ-BEH-04): park at the nearest
                     // bottom corner. Takes priority over ordinary walking.
+                    // Skipped while perched on a platform (REQ-BEH-09) — the
+                    // corner target is off-perch and would drop the pet.
                     cornerReached = false
                     edgeWait = BehaviorFSM.edgeWaitAfter
                     walkTarget = (x < ctx.screenBounds.midX) ? ctx.screenBounds.minX + 30 : ctx.screenBounds.maxX - 30
@@ -418,7 +433,8 @@ struct BehaviorFSM {
 
         case .airborne:
             guard var body = airBody else { break }
-            let out = ThrowPhysics.step(&body, dt: d, bounds: ctx.screenBounds)
+            let out = ThrowPhysics.step(&body, dt: d, bounds: ctx.screenBounds,
+                                        platforms: ctx.platforms)
             airBody = body   // persist the stepped body — otherwise every tick
                              // re-simulates from the original launch state
             x = body.x
@@ -480,7 +496,8 @@ struct BehaviorFSM {
                 behavior = .idle
                 break
             }
-            let out = ThrowPhysics.step(&body, dt: d, bounds: ctx.screenBounds)
+            let out = ThrowPhysics.step(&body, dt: d, bounds: ctx.screenBounds,
+                                        platforms: ctx.platforms)
             airBody = body   // persist the stepped body (see .airborne)
             x = body.x
             y = max(0, body.y)   // screen-local bounds (floor = 0)
@@ -536,7 +553,15 @@ struct BehaviorFSM {
     // MARK: internals
 
     private mutating func startWalk(ctx: BehaviorFSMContext) {
-        walkTarget = Self.rollWalkTarget(from: x, bounds: ctx.screenBounds, rng: rng)
+        if let p = standingPlatform(ctx) {
+            // REQ-BEH-09: constrained stroll — stay on the perch instead of
+            // wandering off its edge. A perch narrower than the stroll band
+            // leaves the pet parked (target = current x).
+            let lo = p.minX + 6, hi = p.maxX - 6
+            walkTarget = hi > lo ? lo + rng() * (hi - lo) : x
+        } else {
+            walkTarget = Self.rollWalkTarget(from: x, bounds: ctx.screenBounds, rng: rng)
+        }
         facingRight = walkTarget > x
         behavior = .walk
         behaviorTime = 0
@@ -553,5 +578,29 @@ struct BehaviorFSM {
             x += dx > 0 ? stepDist : -stepDist
         }
         facingRight = dx > 0
+    }
+
+    // MARK: REQ-BEH-09 platform perching
+
+    /// The platform the pet is currently standing on (feet at its top surface,
+    /// x within its span), or nil when on the floor / not over any platform.
+    /// `y ≈ 0` always means the floor, which is never a "platform".
+    private func standingPlatform(_ ctx: BehaviorFSMContext) -> Platform? {
+        guard y > 0.5 else { return nil }
+        return ctx.platforms.first { p in
+            abs(p.topY - y) < 0.5 && x >= p.minX && x <= p.maxX
+        }
+    }
+
+    /// A grounded pet resting above the floor that is no longer over a platform
+    /// (walked off the edge, or the platform moved / vanished) drops. No-op on
+    /// the floor and when there are no platforms, so v0 behaviour is unchanged.
+    private mutating func applyPlatformSupport(ctx: BehaviorFSMContext) {
+        guard y > 0.5 else { return }
+        guard standingPlatform(ctx) == nil else { return }
+        airBody = ThrowPhysics.launch(x: x, y: y, vx: 0, vy: 0)
+        airLaunchKind = .dropped
+        behavior = .airborne
+        behaviorTime = 0
     }
 }

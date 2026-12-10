@@ -86,9 +86,20 @@ Depends on: Phase 1. Parallelizable with Phase 3.
 | 2.7 | Wellness nudges: hourly, gated on input activity within last 5 min | `src/behavior/WellnessNudger.swift` | REQ-BEH-06 | manual checklist (activity → nudge fires; idle → suppressed) |
 | 2.8 | Manual meeting-mode toggle on pet right-click (instant hide for now; animation lands in M4) | `src/behavior/InteractionHandler.swift`, `src/meeting/MeetingState.swift` | REQ-BEH-07 | toggle hides + suppresses bubbles until off |
 | 2.9 | Dock perch & jump-off: floor = Dock top (`visibleFrame` bottom inset, controller-side; FSM floor stays 0); `beginDockJump()` physical leap (380 px/s lift + 70–160 px/s drift, lands with squash); autonomous ~10% at walk ends + double-click trigger; pet panel level = Dock+1 (feet draw over the Dock band), bubbles/chat/undo bar = Dock+2 | `src/pet/PetController.swift`, `src/behavior/BehaviorFSM.swift`, `src/pet/PetWindow.swift` | REQ-BEH-08 | FSM unit tests (launch/land/gate) + window-level tests + live Dock-top screenshot (feet visible on Dock top) |
+| 2.10 | Platform perching (icon tops): physics lands a falling body on the **highest** platform top it crosses while over its span (else the floor); the pet stands and takes a **constrained stroll** within the span; it **drops** when the surface beneath vanishes. Surfaces arrive as a `[Platform]` list via `PetController.platformProvider` (screen-local y-up, y=0 at the floor). **Position source still open** (note below) — with an empty provider the feature is inert and v0 is unchanged | `src/physics/ThrowPhysics.swift`, `src/behavior/BehaviorFSM.swift`, `src/pet/PetController.swift` | REQ-BEH-09 | Platform physics + FSM unit tests (land-on / miss-through / highest-wins / stand / drop / constrained-stroll) |
 
 **Phase gate (M2 acceptance):** REQ-BEH-01..08 checklist passes; never steals
 focus; hides while typing, returns after; pet stands on the Dock top, not in it.
+
+> **Open question (REQ-BEH-09 — position source):** where do platform positions
+> come from? Awaiting the operator's call among: **(a)** opt-in Accessibility
+> reader — automatic + accurate, follows icons live, needs a one-time System
+> Settings ▸ Privacy ▸ Accessibility grant (shiibby never prompts; silently
+> skips if not granted); **(b)** `.DS_Store` parse — zero-permission but
+> best-effort, possibly stale/absent on a grid-arranged desktop; **(c)** manual
+> perch placement — zero-permission + reliable, but user-marked and not
+> auto-following. The physics + FSM layers are source-agnostic and already
+> landed and tested; **only the provider that fills `platformProvider` remains.**
 
 ---
 

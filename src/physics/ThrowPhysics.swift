@@ -1,5 +1,15 @@
 import CoreGraphics
 
+/// A horizontal platform surface the pet can stand on — e.g. the top edge of
+/// a desktop folder icon (REQ-BEH-09). Coordinates share the y-up screen-local
+/// space of `Body`: `topY` is the surface height above the floor
+/// (`bounds.minY`), and the pet rests while its feet x is within [minX, maxX].
+struct Platform: Equatable {
+    var minX: CGFloat
+    var maxX: CGFloat
+    var topY: CGFloat
+}
+
 /// Pure drop/throw simulation (wireframes §3, §9). Shiibby uses a softer
 /// gravity (~560 px/s²) than the clawd-on-desk reference (2800).
 /// All static/pure so unit tests exercise it without AppKit.
@@ -41,13 +51,17 @@ enum ThrowPhysics {
         return b
     }
 
-    /// Integrate one step; reflects off floor/walls/ceiling of `bounds` (y-up).
+    /// Integrate one step; reflects off walls/ceiling and lands on the highest
+    /// platform top crossed while falling, else the floor `bounds.minY` (y-up).
+    /// `platforms` defaults to empty → identical to the floor-only behaviour.
     /// dt is clamped so a stalled runloop can't tunnel the body through walls.
-    static func step(_ b: inout Body, dt: CGFloat, bounds: CGRect) -> StepOutcome {
+    static func step(_ b: inout Body, dt: CGFloat, bounds: CGRect,
+                     platforms: [Platform] = []) -> StepOutcome {
         var out = StepOutcome()
         guard b.airborne else { return out }
         let h = min(dt, 1.0 / 30.0)
 
+        let prevY = b.y   // pre-integration height, for the platform-crossing test
         b.vy -= gravity * h
         if -b.vy > maxFallSpeed { b.vy = -maxFallSpeed }
         b.x += b.vx * h
@@ -70,26 +84,51 @@ enum ThrowPhysics {
             b.vy = -b.vy * restitution * 0.5
         }
 
-        if b.y <= bounds.minY {
-            b.y = bounds.minY
-            let impact = -b.vy
-            out.landed = true
-            out.impactSpeed = max(impact, 0)
-            let bounced = impact * restitution
-            if bounced < settleSpeed {
-                b.vy = 0
-                b.vx = 0
-                b.spin = 0
-                b.angle = 0
-                b.airborne = false
-                out.settled = true
-            } else {
-                b.vy = bounced
-                b.vx *= 0.7
-                b.spin *= 0.5
+        // Platform landing: only while falling, and only when the body crossed
+        // a platform's top from above while over its span. Land on the highest
+        // platform crossed (a fall can span several in one step).
+        if b.vy < 0 {
+            var best: Platform?
+            for p in platforms where b.x >= p.minX && b.x <= p.maxX
+                                    && prevY >= p.topY && b.y <= p.topY {
+                if best == nil || p.topY > best!.topY { best = p }
+            }
+            if let p = best {
+                b.y = p.topY
+                resolveLanding(&b, impact: -b.vy, out: &out)
             }
         }
+
+        // Floor (Dock top / screen bottom) — only if still airborne.
+        if b.airborne && b.y <= bounds.minY {
+            b.y = bounds.minY
+            resolveLanding(&b, impact: -b.vy, out: &out)
+        }
         return out
+    }
+
+    /// Resolve a landing at the current velocity: bounce, or settle to rest.
+    /// Mutates `out` (landed / impactSpeed / settled). Returns true if settled.
+    @discardableResult
+    private static func resolveLanding(_ b: inout Body, impact: CGFloat,
+                                       out: inout StepOutcome) -> Bool {
+        out.landed = true
+        out.impactSpeed = max(impact, 0)
+        let bounced = impact * restitution
+        if bounced < settleSpeed {
+            b.vy = 0
+            b.vx = 0
+            b.spin = 0
+            b.angle = 0
+            b.airborne = false
+            out.settled = true
+            return true
+        } else {
+            b.vy = bounced
+            b.vx *= 0.7
+            b.spin *= 0.5
+            return false
+        }
     }
 
     /// Time to fall `h` pixels under gravity (no cap — for geometry tests).
