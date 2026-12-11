@@ -132,9 +132,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Best-effort global key monitor for the typing signal. Without
         // Input-Monitoring/Accessibility permission this simply never fires —
         // degradation is documented, fullscreen/media signals still work.
-        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { [weak self] _ in
-            self?.focusGuard.noteLocalKey()
-            self?.wellness?.noteActivity()
+        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
+            guard let self else { return }
+            // REQ-BEH-10: arrow keys drive the pet (← → walk, ↑ jump) when the
+            // keyboard-control toggle is on. Handled as control and NOT fed to
+            // the typing/focus-guard signal, so driving the pet never hides it.
+            // Needs Accessibility (same grant as REQ-BEH-09); no-ops without it.
+            // Plain arrows are not consumed, so they still reach the focused app.
+            let isArrow = (123...126).contains(Int(event.keyCode))
+            if self.settings.behavior.keyboardControl, isArrow {
+                if event.type == .keyDown { self.petController.handleArrowDown(event.keyCode) }
+                else { self.petController.handleArrowUp(event.keyCode) }
+                return
+            }
+            guard event.type == .keyDown else { return }
+            self.focusGuard.noteLocalKey()
+            self.wellness?.noteActivity()
         }
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             self?.focusGuard.noteLocalKey()

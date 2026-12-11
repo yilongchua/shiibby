@@ -359,6 +359,25 @@ func runBehaviorFSMTests() -> [String] {
     }
     expect(!secondFidget, "interaction resets the fidget timer (no leap within 25 s)", &f)
 
+    // 17. REQ-BEH-10 arrow-key control: ← / → directional walk + facing, key-up
+    //     stops, ↑ jumps, and arrow-walk is rejected mid-air.
+    fsm = BehaviorFSM(x: 700, rng: { 0.5 })
+    fsm.arrowWalk(dir: 1, bounds: testBounds)
+    if case .walk = fsm.behavior {} else { f.append("arrow → walk, got \(fsm.behavior)") }
+    expect(fsm.facingRight, "arrow-right faces right", &f)
+    let ax0 = fsm.x
+    for _ in 0..<5 { _ = fsm.tick(dt: 0.1, ctx: testCtx()) }
+    expect(fsm.x > ax0, "arrow-right advances the pet (x \(ax0) → \(fsm.x))", &f)
+    fsm.arrowWalk(dir: -1, bounds: testBounds)
+    expect(!fsm.facingRight, "arrow-left faces left", &f)
+    fsm.arrowStop()
+    if case .idle = fsm.behavior {} else { f.append("arrowStop → idle, got \(fsm.behavior)") }
+    fsm = BehaviorFSM(x: 700, rng: { 0.5 })
+    expect(fsm.beginDockJump(direction: 1), "arrow-up jump fires from idle", &f)
+    expect(fsm.airLaunchKind == .dockJump, "arrow-up uses the dock-jump leap", &f)
+    fsm.arrowWalk(dir: 1, bounds: testBounds)
+    if case .airborne = fsm.behavior {} else { f.append("arrowWalk ignored while airborne, got \(fsm.behavior)") }
+
     return f
 }
 

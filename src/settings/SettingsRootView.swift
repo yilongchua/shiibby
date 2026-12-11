@@ -38,6 +38,7 @@ struct SettingsRootView: View {
             }
             Toggle("Walks enabled", isOn: $settings.behavior.walksEnabled)
             Toggle("Perch on desktop icons (needs Accessibility)", isOn: $settings.behavior.iconPerching)
+            Toggle("Arrow-key control (↑ jump, ← → walk)", isOn: $settings.behavior.keyboardControl)
             Toggle("Wellness nudges", isOn: $settings.behavior.nudgesEnabled)
             Toggle("Jokes on double-click", isOn: $settings.behavior.jokesEnabled)
             Toggle("Hide while typing / fullscreen / media", isOn: Binding(

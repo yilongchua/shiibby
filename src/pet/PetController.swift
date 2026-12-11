@@ -121,6 +121,25 @@ final class PetController {
         }
     }
 
+    // MARK: - keyboard control (REQ-BEH-10)
+
+    /// Arrow-key down: ← / → walk, ↑ jump. Called by AppDelegate's global key
+    /// monitor (fires only with Accessibility granted). No-op if the pet isn't
+    /// in a controllable state.
+    func handleArrowDown(_ keyCode: UInt16) {
+        switch keyCode {
+        case 126: _ = fsm.beginDockJump(direction: fsm.facingRight ? 1 : -1)   // ↑ jump
+        case 123: fsm.arrowWalk(dir: -1, bounds: screenLocalBounds())          // ← left
+        case 124: fsm.arrowWalk(dir: 1, bounds: screenLocalBounds())           // → right
+        default: break
+        }
+    }
+
+    /// Arrow-key up: stop a ← / → walk promptly.
+    func handleArrowUp(_ keyCode: UInt16) {
+        if keyCode == 123 || keyCode == 124 { fsm.arrowStop() }
+    }
+
     // MARK: - tick
 
     private func tick(dt: CGFloat) {

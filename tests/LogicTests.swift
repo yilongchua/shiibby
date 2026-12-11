@@ -119,12 +119,14 @@ func runSettingsTests() -> [String] {
     expect(defaults.rules.allSatisfy { !$0.enabled }, "reference rules ship disabled", &f)
     expect(defaults.protectedBundleIds.contains("com.apple.Terminal"), "Terminal protected by default", &f)
     expect(defaults.behavior.iconPerching, "icon perching on by default", &f)
+    expect(defaults.behavior.keyboardControl, "keyboard control on by default", &f)
 
     // 2. Round-trip: save → load → equal.
     var s = defaults
     s.rules[0].enabled = true
     s.behavior.skinId = "midnight"
     s.behavior.iconPerching = false
+    s.behavior.keyboardControl = false
     s.catchUpMinutes = 15
     do {
         try s.save(to: store)
@@ -133,6 +135,7 @@ func runSettingsTests() -> [String] {
         expect(loaded.rules[0].enabled, "enabled flag survives", &f)
         expect(loaded.behavior.skinId == "midnight", "skin survives", &f)
         expect(!loaded.behavior.iconPerching, "icon-perching toggle survives round-trip", &f)
+        expect(!loaded.behavior.keyboardControl, "keyboard-control toggle survives round-trip", &f)
     } catch {
         f.append("save/load threw: \(error)")
     }
@@ -149,6 +152,7 @@ func runSettingsTests() -> [String] {
     expect(legacy.chat.enabled == false, "legacy chat defaults filled", &f)
     expect(legacy.behavior.meetingPatterns == ["Huddle", "Calling"], "legacy behavior defaults filled", &f)
     expect(legacy.behavior.iconPerching, "legacy icon-perching defaults to on", &f)
+    expect(legacy.behavior.keyboardControl, "legacy keyboard-control defaults to on", &f)
     expect(legacy.ruleLastRunDay.isEmpty, "legacy idempotence map empty", &f)
 
     // 4. Migration is additive: version bumps, nothing removed.

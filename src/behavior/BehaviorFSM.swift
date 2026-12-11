@@ -116,6 +116,7 @@ struct BehaviorFSM {
     private var edgeWait: CGFloat = BehaviorFSM.edgeWaitAfter
     private var walkTarget: CGFloat = 0
     private var cornerReached = false
+    private var arrowWalking = false   // REQ-BEH-10: user is driving the walk with arrow keys
     private var airBody: ThrowPhysics.Body?
     /// Why the current airborne body launched (animation hint for the controller).
     private(set) var airLaunchKind: AirLaunchKind = .dropped
@@ -304,6 +305,7 @@ struct BehaviorFSM {
         behavior = .airborne
         behaviorTime = 0
         squash = 0
+        arrowWalking = false
         // Re-roll the idle-fidget timer so the next autonomous leap is a fresh
         // 30–90 s away, whichever trigger fired this one.
         dockJumpWait = Self.rollDockJumpWait(rng)
@@ -315,6 +317,44 @@ struct BehaviorFSM {
             edgeWait = BehaviorFSM.edgeWaitAfter
         }
         return true
+    }
+
+    /// REQ-BEH-10: arrow-key control — nudge the pet horizontally. Each press
+    /// (or OS key-repeat) extends a short walk toward `dir` (+1 right, -1 left);
+    /// key-up stops it (`arrowStop`). Only from grounded, controllable states.
+    /// Active control, so it resets the idle / corner-park / edge-hide / fidget
+    /// timers just like a click or pet.
+    mutating func arrowWalk(dir: CGFloat, bounds: CGRect) {
+        switch behavior {
+        case .idle, .walk, .oneShot, .cornerParked:
+            break
+        default:
+            return
+        }
+        let step: CGFloat = 70
+        let lo = bounds.minX + 20
+        let hi = bounds.maxX - 20
+        walkTarget = min(hi, max(lo, x + dir * step))
+        facingRight = dir > 0
+        behavior = .walk
+        behaviorTime = 0
+        arrowWalking = true
+        idleWait = 0
+        cornerWait = BehaviorFSM.cornerHideAfter
+        edgeWait = BehaviorFSM.edgeWaitAfter
+        dockJumpWait = Self.rollDockJumpWait(rng)
+    }
+
+    /// REQ-BEH-10: arrow key released → stop an arrow-driven walk promptly so the
+    /// pet doesn't glide on. No-op unless the current walk was arrow-driven.
+    mutating func arrowStop() {
+        guard arrowWalking, case .walk = behavior else { arrowWalking = false; return }
+        walkTarget = x
+        behavior = .idle
+        behaviorTime = 0
+        idleWait = 0
+        nextWalkIn = Self.rollIdleBeforeWalk(rng)
+        arrowWalking = false
     }
 
     /// Meeting start / manual hide → run into the menu bar (§9).
@@ -451,6 +491,7 @@ struct BehaviorFSM {
                 } else {
                     behavior = BehaviorFSM.restRoll(rng())
                 }
+                arrowWalking = false
                 behaviorTime = 0
                 idleWait = 0
                 nextWalkIn = Self.rollIdleBeforeWalk(rng)

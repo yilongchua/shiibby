@@ -151,7 +151,7 @@ final class DesktopIconCache {
     private var cached: [CGRect] = []
     private var didLogFirstRead = false
 
-    init(interval: TimeInterval = 3) { self.interval = interval }
+    init(interval: TimeInterval = 5) { self.interval = interval }
 
     func start() {
         guard timer == nil else { return }   // idempotent — safe to call on every Save
