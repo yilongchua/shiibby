@@ -354,17 +354,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             settings: settings,
             onSave: { [weak self] updated in
             guard let self else { return }
-            // Engine-owned fields (rules, idempotence marks, pause, catch-up,
-            // protection list) come from the LIVE store: the engine may have
-            // marked rules fired or toggled pause since this window opened,
-            // and a stale UI snapshot must not clobber them.
+            // User-owned fields (rules incl. the enable checkboxes, chat,
+            // behavior, catch-up, protection list) come from the UI snapshot;
+            // engine-mutated state (idempotence marks, pause) comes from the
+            // LIVE store so a stale window can't clobber it. See
+            // Settings.mergedForSave.
             var merged = updated
             if let store = self.ruleStore {
-                merged.rules = store.settings.rules
-                merged.ruleLastRunDay = store.settings.ruleLastRunDay
-                merged.schedulePaused = store.settings.schedulePaused
-                merged.catchUpMinutes = store.settings.catchUpMinutes
-                merged.protectedBundleIds = store.settings.protectedBundleIds
+                merged = Settings.mergedForSave(updated, engineState: store.settings)
                 try? store.replace(merged)
             }
             self.settings = merged

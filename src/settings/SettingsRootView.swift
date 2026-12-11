@@ -49,21 +49,26 @@ struct SettingsRootView: View {
         }
     }
 
-    // MARK: Schedule (M3 wiring placeholder)
+    // MARK: Schedule
 
     private var scheduleTab: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Schedule rules")
                 .font(.headline)
-            Text("\(settings.rules.count) rule(s) loaded. The rule editor + live app picker land with the schedule-engine integration (M3). Rules currently in store:")
+            Text("Tick a rule to enable it, then press Save — the engine picks the change up on its next tick. Rules ship unticked on purpose; nothing fires until you tick it. (Full rule editor + live app picker: a later milestone.)")
                 .font(.callout)
                 .foregroundColor(.secondary)
-            List(settings.rules) { rule in
-                VStack(alignment: .leading) {
-                    Text("\(rule.displayName) — \(rule.action) at \(rule.time) (\(rule.daysLabel))")
-                    Text("scope: \(rule.scope) · enabled: \(rule.enabled ? "yes" : "no") · dry-run: \(rule.dryRun ? "yes" : "no")")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+            List {
+                ForEach(settings.rules.indices, id: \.self) { idx in
+                    Toggle(isOn: $settings.rules[idx].enabled) {
+                        VStack(alignment: .leading) {
+                            Text("\(settings.rules[idx].displayName) — \(settings.rules[idx].action) at \(settings.rules[idx].time) (\(settings.rules[idx].daysLabel))")
+                            Text("scope: \(settings.rules[idx].scope) · dry-run: \(settings.rules[idx].dryRun ? "yes" : "no")")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                    .toggleStyle(.checkbox)
                 }
             }
             Toggle("Schedule paused", isOn: $settings.schedulePaused)

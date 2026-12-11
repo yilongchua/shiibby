@@ -323,6 +323,24 @@ struct Settings: Codable, Equatable {
         return s
     }
 
+    /// Merge a UI-edited settings snapshot with engine-owned state from the
+    /// live store when saving from the settings window.
+    ///
+    /// User-owned fields — `rules` (including the per-rule `enabled` checkbox),
+    /// `chat`, `behavior`, `catchUpMinutes`, `protectedBundleIds` — come from
+    /// `updated`, because the settings UI is where they are edited. State the
+    /// engine mutates at runtime (`ruleLastRunDay` via `markFired`,
+    /// `schedulePaused` via `setPaused`) comes from `store`, so a stale UI
+    /// snapshot can never clobber what the engine wrote since the window
+    /// opened (REQ-SCH-15). The engine only ever *reads* `rules`, so letting
+    /// the snapshot's rules win is safe.
+    static func mergedForSave(_ updated: Settings, engineState store: Settings) -> Settings {
+        var merged = updated
+        merged.ruleLastRunDay = store.ruleLastRunDay
+        merged.schedulePaused = store.schedulePaused
+        return merged
+    }
+
     func save(to url: URL = storeURL) throws {
         try Settings.ensureDirs()
         let enc = JSONEncoder()

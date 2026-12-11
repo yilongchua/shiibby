@@ -123,6 +123,7 @@ highest rail coverage required.
 | 3.10 | Menubar ▸ Focus session: upcoming fire-times, pause/resume, add rule (picker backed by AppCatalog) | `src/app/StatusBarController.swift`, `src/schedule/ScheduleEngine.swift` | REQ-SCH-13 | manual checklist |
 | 3.11 | Schedule settings tab: rule list editor (live app picker), protected apps, activity view | `src/settings/SettingsWindow.swift` (placeholder until M4 full SwiftUI window) | REQ-SCH-13/11, REQ-SYS-02 | manual checklist |
 | 3.12 | Seed reference rules (Slack 09:00 open / 18:00 close daily; Chrome Profile close weekdays 18:30) — **created disabled** | `src/schedule/RuleStore.swift` defaults | — | fresh install shows them disabled |
+| 3.13 | Per-rule enable checkbox on the Schedule tab + save-merge fix: `Toggle(.checkbox)` per rule bound to `Rule.enabled`. `AppDelegate.onSave` now adopts the UI's rule snapshot instead of overwriting it with the store's copy (which had silently discarded every rule edit), via `Settings.mergedForSave(_:engineState:)` — user-owned fields from the UI, engine-mutated `ruleLastRunDay` + `schedulePaused` from the live store | `src/settings/SettingsRootView.swift`, `src/settings/Settings.swift`, `src/app/AppDelegate.swift` | REQ-SCH-16 | unit test (mergedForSave keeps a ticked rule + engine state) + offscreen render of the Schedule tab |
 
 **Phase gate (M3 acceptance, roadmap.md):** 1-minute test rule + disposable
 allowlisted app → graceful close at fire time → undo relaunches → typing defers

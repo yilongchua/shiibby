@@ -159,5 +159,23 @@ func runSettingsTests() -> [String] {
     expect(Rule(bundleId: "x", displayName: "X", action: "open",
                 days: Rule.weekdayDays, time: "09:00").daysLabel == "Mon–Fri", "weekday label", &f)
 
+    // 6. mergedForSave (settings-window save): user-owned fields — including
+    //    the rule enable checkboxes — come from the UI snapshot; engine-mutated
+    //    state (idempotence marks, pause) comes from the live store.
+    let base = Settings.defaultSettings
+    var uiSnapshot = base
+    uiSnapshot.rules[0].enabled = true          // user ticks the checkbox
+    uiSnapshot.catchUpMinutes = 20
+    var engineState = base                       // same rule ids, still disabled
+    engineState.ruleLastRunDay = [base.rules[1].id.uuidString: "2026-12-11"]
+    engineState.schedulePaused = true
+    let merged = Settings.mergedForSave(uiSnapshot, engineState: engineState)
+    expect(merged.rules[0].enabled, "ticked rule survives the save merge", &f)
+    expect(!merged.rules[1].enabled && !merged.rules[2].enabled, "unticked rules stay disabled", &f)
+    expect(merged.rules.map(\.id) == base.rules.map(\.id), "rule ids stable across save", &f)
+    expect(merged.catchUpMinutes == 20, "UI catch-up window survives", &f)
+    expect(merged.ruleLastRunDay == engineState.ruleLastRunDay, "engine idempotence marks preserved", &f)
+    expect(merged.schedulePaused, "engine pause state preserved", &f)
+
     return f
 }
