@@ -203,6 +203,7 @@ struct BehaviorSettings: Codable, Equatable {
     var skinId: String = "shiibby"
     var petScale: Double = 1.0
     var walksEnabled: Bool = true
+    var iconPerching: Bool = true   // REQ-BEH-09: perch on desktop-icon tops (needs Accessibility)
     var nudgesEnabled: Bool = true
     var jokesEnabled: Bool = true
     var typingGuardSeconds: Double = 3.0
@@ -218,7 +219,7 @@ struct BehaviorSettings: Codable, Equatable {
     init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case skinId, petScale, walksEnabled, nudgesEnabled, jokesEnabled
+        case skinId, petScale, walksEnabled, iconPerching, nudgesEnabled, jokesEnabled
         case typingGuardSeconds, fullscreenRatio, meetingPatterns
         case meetingDetectionEnabled, cameraProbeEnabled, mediaAppBundleIds
     }
@@ -229,6 +230,7 @@ struct BehaviorSettings: Codable, Equatable {
         skinId = try c.decodeIfPresent(String.self, forKey: .skinId) ?? d.skinId
         petScale = try c.decodeIfPresent(Double.self, forKey: .petScale) ?? d.petScale
         walksEnabled = try c.decodeIfPresent(Bool.self, forKey: .walksEnabled) ?? d.walksEnabled
+        iconPerching = try c.decodeIfPresent(Bool.self, forKey: .iconPerching) ?? d.iconPerching
         nudgesEnabled = try c.decodeIfPresent(Bool.self, forKey: .nudgesEnabled) ?? d.nudgesEnabled
         jokesEnabled = try c.decodeIfPresent(Bool.self, forKey: .jokesEnabled) ?? d.jokesEnabled
         typingGuardSeconds = try c.decodeIfPresent(Double.self, forKey: .typingGuardSeconds) ?? d.typingGuardSeconds
@@ -244,6 +246,7 @@ struct BehaviorSettings: Codable, Equatable {
         try c.encode(skinId, forKey: .skinId)
         try c.encode(petScale, forKey: .petScale)
         try c.encode(walksEnabled, forKey: .walksEnabled)
+        try c.encode(iconPerching, forKey: .iconPerching)
         try c.encode(nudgesEnabled, forKey: .nudgesEnabled)
         try c.encode(jokesEnabled, forKey: .jokesEnabled)
         try c.encode(typingGuardSeconds, forKey: .typingGuardSeconds)

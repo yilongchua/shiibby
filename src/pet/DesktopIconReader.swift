@@ -154,6 +154,7 @@ final class DesktopIconCache {
     init(interval: TimeInterval = 3) { self.interval = interval }
 
     func start() {
+        guard timer == nil else { return }   // idempotent — safe to call on every Save
         refreshAsync()
         timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.refreshAsync()
@@ -163,6 +164,7 @@ final class DesktopIconCache {
     func stop() {
         timer?.invalidate()
         timer = nil
+        lock.lock(); cached = []; lock.unlock()   // drop stale frames so the pet leaves the icons
     }
 
     /// Latest desktop-icon frames in global Cocoa coords. Instant (no AX call).

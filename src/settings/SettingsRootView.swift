@@ -37,6 +37,7 @@ struct SettingsRootView: View {
                 Text("Size")
             }
             Toggle("Walks enabled", isOn: $settings.behavior.walksEnabled)
+            Toggle("Perch on desktop icons (needs Accessibility)", isOn: $settings.behavior.iconPerching)
             Toggle("Wellness nudges", isOn: $settings.behavior.nudgesEnabled)
             Toggle("Jokes on double-click", isOn: $settings.behavior.jokesEnabled)
             Toggle("Hide while typing / fullscreen / media", isOn: Binding(

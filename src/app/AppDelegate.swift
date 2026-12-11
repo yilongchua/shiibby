@@ -69,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // REQ-BEH-09: feed desktop-icon tops as perchable platforms. The cache
         // reads Finder via Accessibility off the main thread (empty until the
         // user grants the permission — shiibby never prompts).
-        desktopIcons.start()
+        if settings.behavior.iconPerching { desktopIcons.start() }
         petController.desktopIconProvider = { [weak self] in
             self?.desktopIcons.framesGlobalCocoa() ?? []
         }
@@ -377,6 +377,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             self.settings = merged
             self.petController.applySettings(merged)
+            // REQ-BEH-09: start/stop the desktop-icon AX poll with the toggle so
+            // disabling perching also stops reading Finder (no idle AX traffic).
+            if merged.behavior.iconPerching { self.desktopIcons.start() } else { self.desktopIcons.stop() }
             self.chatRegistry?.updateSettings(merged.chat)
             self.chatUI?.updateSettings(merged.chat)
             if merged.chat.enabled {

@@ -127,10 +127,14 @@ final class PetController {
         // Manual/test platforms + live desktop-icon tops (REQ-BEH-09), both in
         // FSM screen-local space. Icon frames arrive in global Cocoa coords and
         // are mapped to this screen's local floor-relative platforms here.
-        let iconPlatforms = DesktopIconReader.platforms(
-            from: desktopIconProvider(),
-            screen: screen.frame,
-            floorOffset: dockFloorOffset)
+        // Gated by the Behavior-tab toggle so the user can disable perching
+        // without revoking the OS Accessibility permission.
+        let iconPlatforms = settings.behavior.iconPerching
+            ? DesktopIconReader.platforms(
+                from: desktopIconProvider(),
+                screen: screen.frame,
+                floorOffset: dockFloorOffset)
+            : []
         let ctx = BehaviorFSMContext(
             screenBounds: screenLocalBounds(),
             statusItemX: statusItemXProvider().map { screenToLocalX($0) },
