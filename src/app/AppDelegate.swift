@@ -30,6 +30,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // REQ-BEH-09: desktop-icon platform source (opt-in Accessibility).
     private let desktopIcons = DesktopIconCache()
+    // REQ-BEH-08 (revised): Dock panel frame source (same opt-in grant). NOT
+    // gated by the icon-perching toggle — standing on the Dock is floor
+    // geometry; without the grant it degrades to floor-only (never floats).
+    private let dockPanel = DockPanelCache()
 
     // MARK: - lifecycle
 
@@ -72,6 +76,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if settings.behavior.iconPerching { desktopIcons.start() }
         petController.desktopIconProvider = { [weak self] in
             self?.desktopIcons.framesGlobalCocoa() ?? []
+        }
+        // REQ-BEH-08 (revised): the Dock becomes a mountable platform on the
+        // true floor. Same opt-in Accessibility grant; without it there is no
+        // Dock platform and the pet walks the desktop floor (never floats).
+        dockPanel.start()
+        petController.dockPanelProvider = { [weak self] in
+            self?.dockPanel.frameGlobalCocoa()
         }
         petController.start()
 
@@ -325,6 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wellness?.stop()
         meetingDetector.stop()
         desktopIcons.stop()
+        dockPanel.stop()
         petController?.stop()
         if let m = globalKeyMonitor { NSEvent.removeMonitor(m) }
         if let m = localKeyMonitor { NSEvent.removeMonitor(m) }

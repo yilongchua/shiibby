@@ -10,8 +10,11 @@ struct BehaviorFSMContext {
     var screenTop: CGFloat = 0
     var walksEnabled: Bool = true
     var focusSuppressed: Bool = false   // typing / fullscreen / media frontmost
-    /// REQ-BEH-09: platform surfaces above the floor (e.g. desktop folder-icon
-    /// tops), same y-up screen-local space. Empty = floor-only (v0 behaviour).
+    /// REQ-BEH-09 / REQ-BEH-08: platform surfaces above the floor (desktop
+    /// icon tops; the Dock), same y-up screen-local space with y = 0 at the
+    /// TRUE screen bottom. Empty = floor-only (v0 behaviour). A `mountable`
+    /// platform (the Dock) is auto-hopped onto by a grounded pet entering its
+    /// span.
     var platforms: [Platform] = []
 }
 
@@ -94,8 +97,9 @@ struct BehaviorFSM {
     static let dockJumpChance: CGFloat = 0.10   // autonomous leap-off chance per walk end
     static let dockJumpLift: CGFloat = 380      // px/s upward launch velocity
     static let dockJumpHopRange: ClosedRange<CGFloat> = 70...160  // px/s horizontal drift
-    // REQ-BEH-08 idle fidget: cumulative seconds perched + idle on the Dock top
-    // before the pet leaps off on its own (re-rolled after every leap).
+    // REQ-BEH-08 idle fidget: cumulative seconds perched + idle (on the Dock
+    // platform or the floor) before the pet leaps off on its own (re-rolled
+    // after every leap). Icon tops never accrue.
     static let dockJumpIdleRange: ClosedRange<CGFloat> = 30...90
 
     // MARK: state
@@ -113,8 +117,9 @@ struct BehaviorFSM {
     private var idleWait: CGFloat = 0
     private var nextWalkIn: CGFloat
     /// REQ-BEH-08 idle fidget: seconds of cumulative perch-idle left before the
-    /// pet leaps off the Dock on its own. Accrues only while grounded + idle;
-    /// re-rolled after every leap; reset by user interaction.
+    /// pet leaps off on its own. Accrues while grounded + idle on the floor or
+    /// a mountable platform (the Dock) — never on icon tops; re-rolled after
+    /// every leap; reset by user interaction.
     private var dockJumpWait: CGFloat
     private var petReadyIn: CGFloat = 0
     private var cornerWait: CGFloat = BehaviorFSM.cornerHideAfter
@@ -308,8 +313,9 @@ struct BehaviorFSM {
 
     /// REQ-BEH-08 "jump off the dock": a physical leap from the current perch.
     /// Launches the body upward + sideways; the existing airborne physics
-    /// carries it back down to the floor (Dock top) with a landing squash.
-    /// Only fires from grounded states. Returns true when it fired.
+    /// carries it back down onto whatever surface is beneath (Dock platform or
+    /// the true floor) with a landing squash. Only fires from grounded states.
+    /// Returns true when it fired.
     @discardableResult
     mutating func beginDockJump(direction: CGFloat? = nil, resetsIgnoredTimers: Bool = true) -> Bool {
         switch behavior {
@@ -464,10 +470,13 @@ struct BehaviorFSM {
 
         // REQ-BEH-09: platform support. A grounded pet above the floor that is
         // no longer over a platform (walked off, or the platform moved away)
-        // drops. No-op on the floor / with no platforms, so v0 is unchanged.
+        // drops. REQ-BEH-08 (revised): a grounded pet on the floor that enters
+        // a mountable platform's span (the Dock) hops up onto it. Both are
+        // no-ops on the plain floor, so v0 is unchanged.
         switch behavior {
         case .idle, .walk, .cornerParked, .edgeHide, .oneShot:
             applyPlatformSupport(ctx: ctx)
+            applyAutoMount(ctx: ctx)
         default:
             break
         }
@@ -478,13 +487,15 @@ struct BehaviorFSM {
             if behavior == .idle {
                 idleWait += d
                 // REQ-BEH-08 boredom fidget: after 30–90 s of cumulative idle
-                // perched on the Dock top, leap off on our own — the same
-                // launch → arc → land-with-squash machinery as the other
-                // triggers. Accrues only while grounded on the floor (y ≈ 0,
-                // so never on a platform); pauses during walks / hidden
-                // states. The leap passes resetsIgnoredTimers: false so it can
-                // never starve the corner-park / edge-hide ignore chain.
-                if y <= 0.5 {
+                // perched — on the Dock platform or the desktop floor — leap
+                // off on our own. The same launch → arc → land-with-squash
+                // machinery as the other triggers. Accrues only while grounded
+                // + idle on the floor (y ≈ 0) or a mountable platform; icon
+                // tops never accrue; pauses during walks / hidden states. The
+                // leap passes resetsIgnoredTimers: false so it can never
+                // starve the corner-park / edge-hide ignore chain.
+                let perched = y <= 0.5 || (standingPlatform(ctx)?.mountable ?? false)
+                if perched {
                     dockJumpWait -= d
                     if dockJumpWait <= 0 {
                         _ = beginDockJump(resetsIgnoredTimers: false)
@@ -596,6 +607,11 @@ struct BehaviorFSM {
             }
 
         case .menuBarRun:
+            // Ground-follow (REQ-BEH-08 revised): the run crosses whatever
+            // surfaces exist — stepping off a perch (Dock / icon span) drops
+            // the feet to the true floor instead of floating at perch height
+            // across open desktop.
+            if y > 0.5 && standingPlatform(ctx) == nil { y = 0 }
             guard let targetX = ctx.statusItemX else {
                 // No status item located yet — hold position.
                 break
@@ -739,5 +755,26 @@ struct BehaviorFSM {
         airLaunchKind = .dropped
         behavior = .airborne
         behaviorTime = 0
+    }
+
+    /// REQ-BEH-08 (revised true-floor model): a grounded pet that enters a
+    /// MOUNTABLE platform's span (the Dock) hops up onto it instead of walking
+    /// through it at floor level. Straight-up launch with enough lift to clear
+    /// the top (+24 px clearance); the existing landing physics carry it down
+    /// onto the surface with the usual squash. Icon tops are not mountable —
+    /// the pet reaches those by jumping or being thrown. No-op when already
+    /// above the floor or when no mountable platform is beneath the feet, so
+    /// plain-floor behaviour is unchanged.
+    private mutating func applyAutoMount(ctx: BehaviorFSMContext) {
+        guard y <= 0.5 else { return }
+        guard let p = ctx.platforms.first(where: { $0.mountable && $0.topY > y + 0.5
+                                                    && x >= $0.minX && x <= $0.maxX }) else { return }
+        let rise = p.topY - y
+        let lift = sqrt(2 * ThrowPhysics.gravity * (rise + 24))
+        airBody = ThrowPhysics.launch(x: x, y: y, vx: 0, vy: lift)
+        airLaunchKind = .dockJump
+        behavior = .airborne
+        behaviorTime = 0
+        arrowWalking = false
     }
 }

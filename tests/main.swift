@@ -34,6 +34,7 @@ allOk = report("Panel levels (Dock perch z-order)", runPanelLevelTests()) && all
 allOk = report("Platform physics (icon perching)", runPlatformPhysicsTests()) && allOk
 allOk = report("Platform FSM (stand / drop / stroll)", runPlatformFSMTests()) && allOk
 allOk = report("Desktop icons (AX position source)", runDesktopIconTests()) && allOk
+allOk = report("Dock floor (true-floor model)", runDockFloorTests()) && allOk
 
 print("")
 if allOk {

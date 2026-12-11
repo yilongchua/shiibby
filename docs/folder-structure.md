@@ -159,6 +159,7 @@ Shipped suites (17 green via `scripts/test.sh`):
 | `BehaviorFSMTests.swift` | Transition legality, weighting distribution, hold timings, dock-jump + idle fidget (REQ-BEH-08) |
 | `CorePhysicsTests.swift` | Drop height → landing squash, throw/bounce integration (was planned as `ThrowPhysicsTests.swift`) |
 | `PlatformTests.swift` | Platform physics + FSM: land-on / miss-through / highest-wins / stand / drop / constrained stroll (REQ-BEH-09) |
+| `DockFloorTests.swift` | True-floor Dock model: auto-mount / walk-off drop / fidget on Dock vs icon / menu-bar step-down / floor-only regression (REQ-BEH-08 revised) |
 | `PanelLevelTests.swift` | Dock-perch z-order (pet = Dock+1, overlays = Dock+2) |
 | `ScheduleEngineTests.swift` | Firing with injected clock, idempotence, catch-up, registry dispatch, app-not-found pause/resume |
 | `SafetyRailsTests.swift` | Rail pipeline order + per-rail verdicts |

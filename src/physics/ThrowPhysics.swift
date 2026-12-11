@@ -8,6 +8,11 @@ struct Platform: Equatable {
     var minX: CGFloat
     var maxX: CGFloat
     var topY: CGFloat
+    /// A *mountable* platform (the Dock, REQ-BEH-08 revised) is one a grounded
+    /// pet auto-hops onto when it enters the span from the floor. Icon tops
+    /// (REQ-BEH-09) are NOT mountable — the pet reaches those by jumping or
+    /// being thrown, and they never accrue the boredom fidget.
+    var mountable: Bool = false
 }
 
 /// Pure drop/throw simulation (wireframes §3, §9). Shiibby uses a softer
@@ -99,7 +104,7 @@ enum ThrowPhysics {
             }
         }
 
-        // Floor (Dock top / screen bottom) — only if still airborne.
+        // Floor (true screen bottom) — only if still airborne.
         if b.airborne && b.y <= bounds.minY {
             b.y = bounds.minY
             resolveLanding(&b, impact: -b.vy, out: &out)

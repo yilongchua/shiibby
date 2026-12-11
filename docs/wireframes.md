@@ -94,24 +94,32 @@ stateDiagram-v2
 Weights are per-decision rolls after each behavior ends (rest roll: 88% idle,
 7% cute, 4% wave, 1% review). Walk targets 140–360 px at ~42 px/s.
 
-### Dock perch & jump-off (REQ-BEH-08)
+### Dock perch & jump-off (REQ-BEH-08, revised 2026-12-11)
 
-When the Dock occupies the bottom of a display, its top surface is the pet's
-floor: the controller renders feet at `screen.bottom + dockInset + fsm.y`, so
-the pet perches on the Dock and every landing (drag release, menu-bar re-entry,
-jump) settles on the Dock top. The FSM still treats its floor as `y = 0`; the
-Dock offset lives entirely in the controller, so physics and behavior are
-unchanged. If the Dock is hidden, docked to a side, or absent, the inset is 0
-and the pet walks the screen bottom as before.
+The pet's floor is the **true screen bottom** (`fsm.y = 0` = desktop surface)
+on every display — there is no global Dock offset. The Dock is one **mountable
+platform**: `DockPanelReader` reads the Dock process's `AXList` frame through
+Accessibility (the only source that reports the visible panel — `visibleFrame`
+and the Dock's CGWindow bounds are both the full-screen container), and the
+controller turns it into `Platform(minX, maxX, topY: dockInset, mountable: true)`
+for the screen the panel lives on. A grounded pet that enters the span
+**auto-hops** onto the Dock top (`applyAutoMount`: straight-up launch sized to
+clear the top + 24 px; the existing landing physics settle it with a squash); a
+pet walking off the edge drops to the floor (`applyPlatformSupport`). Outside
+the span the pet walks the desktop floor — it never floats at Dock height over
+open desk. No Accessibility grant, hidden Dock, side-docked Dock, or unreadable
+panel → no platform → floor-only.
 
 *Jump off the dock* reuses the airborne physics: `beginDockJump()` launches the
 body upward (~380 px/s → ~130 px apex) with a random sideways drift
-(70–160 px/s), and gravity carries it back to the Dock top with the usual
-landing squash + settle. It fires autonomously on ~10% of walk completions, on
-demand from a double-click, and — as a boredom fidget — after 30–90 s of
-cumulative idle perched on the Dock top. A `dockJumpWait` timer accrues only
-while the pet is grounded (y ≈ 0) and `.idle`; it pauses during walks and
-hidden states, re-rolls after every leap, and is reset by user interaction.
+(70–160 px/s), and gravity carries it back down onto whatever surface is
+beneath (Dock top or desktop floor) with the usual landing squash + settle. It
+fires autonomously on ~10% of walk completions, on demand from a double-click,
+and — as a boredom fidget — after 30–90 s of cumulative idle while perched (on
+the Dock platform or the floor; icon tops never accrue). A `dockJumpWait` timer
+accrues only while the pet is grounded + idle on the floor (y ≈ 0) or a
+mountable platform; it pauses during walks and hidden states, re-rolls after
+every leap, and is reset by user interaction.
 The fidget leap passes `resetsIgnoredTimers: false`, so it never starves the
 corner-park / edge-hide ignore chain — only real interaction resets those.
 

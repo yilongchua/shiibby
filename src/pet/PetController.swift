@@ -27,10 +27,10 @@ final class PetController {
     var statusItemXProvider: (() -> CGFloat?) = { nil }
     /// REQ-BEH-09: platform surfaces the pet can stand on (e.g. desktop folder
     /// icon tops), in FSM screen-local space (y-up, origin at the screen's
-    /// bottom-left, y = 0 at the floor/Dock top). Fed by a position source —
-    /// Accessibility reader, .DS_Store parse, or manual placement — chosen
-    /// separately; empty (default) = floor-only. Polled every tick, so the
-    /// provider must stay cheap (cache internally).
+    /// bottom-left, y = 0 at the TRUE screen floor — REQ-BEH-08 revised). Fed
+    /// by a position source — Accessibility reader, .DS_Store parse, or manual
+    /// placement — chosen separately; empty (default) = floor-only. Polled
+    /// every tick, so the provider must stay cheap (cache internally).
     var platformProvider: () -> [Platform] = { [] }
     /// REQ-BEH-09 position source (opt-in Accessibility): desktop-icon frames in
     /// GLOBAL Cocoa coords (bottom-left origin, y-up). `tick()` converts these to
@@ -38,6 +38,12 @@ final class PetController {
     /// coordinate math stays here (which owns `screen` + `dockFloorOffset`).
     /// Empty (default) when Accessibility is not granted → floor-only.
     var desktopIconProvider: () -> [CGRect] = { [] }
+    /// REQ-BEH-08 (revised): the Dock's visible panel frame in GLOBAL Cocoa
+    /// coords, or nil when unknown (Accessibility not granted / Dock hidden /
+    /// side-docked / unreadable). Fed by DockPanelCache. The Dock is a
+    /// mountable PLATFORM on the true screen floor — outside its x-span the
+    /// pet walks the desktop floor, so it never floats at Dock height.
+    var dockPanelProvider: () -> CGRect? = { nil }
     /// Wellness nudger reference (activity notes + suppression).
     weak var wellness: WellnessNudger?
     /// Meeting state feeds suppression + choreography triggers.
@@ -70,7 +76,10 @@ final class PetController {
         view.interaction = interaction
 
         panel.contentView = view
-        positionPanel(feetGlobalX: startX, feetGlobalY: screen.frame.minY + dockFloorOffset)
+        // True floor (REQ-BEH-08 revised): y = 0 is the screen bottom; the
+        // first tick's auto-mount hops the pet onto the Dock when startX
+        // falls inside the Dock's x-span.
+        positionPanel(feetGlobalX: startX, feetGlobalY: screen.frame.minY)
         applySettings(settings)
         wireInteraction()
         bubbles.setAnchorProvider { [weak self] in
@@ -149,14 +158,15 @@ final class PetController {
     private func tick(dt: CGFloat) {
         // Manual/test platforms + live desktop-icon tops (REQ-BEH-09), both in
         // FSM screen-local space. Icon frames arrive in global Cocoa coords and
-        // are mapped to this screen's local floor-relative platforms here.
-        // Gated by the Behavior-tab toggle so the user can disable perching
-        // without revoking the OS Accessibility permission.
+        // are mapped to this screen's local platforms here — measured from the
+        // TRUE screen floor (floorOffset 0; REQ-BEH-08 revised). Gated by the
+        // Behavior-tab toggle so the user can disable perching without revoking
+        // the OS Accessibility permission.
         let iconPlatforms = settings.behavior.iconPerching
             ? DesktopIconReader.platforms(
                 from: desktopIconProvider(),
                 screen: screen.frame,
-                floorOffset: dockFloorOffset)
+                floorOffset: 0)
             : []
         let ctx = BehaviorFSMContext(
             screenBounds: screenLocalBounds(),
@@ -164,7 +174,7 @@ final class PetController {
             screenTop: screen.frame.height,
             walksEnabled: settings.behavior.walksEnabled,
             focusSuppressed: focusGuard.shouldHide,
-            platforms: platformProvider() + iconPlatforms)
+            platforms: platformProvider() + iconPlatforms + dockPlatformList())
 
         let events = fsm.tick(dt: dt, ctx: ctx)
         handle(events: events)
@@ -176,13 +186,28 @@ final class PetController {
         CGRect(x: 0, y: 0, width: screen.frame.width, height: screen.frame.height)
     }
 
-    /// REQ-BEH-08: height of the Dock band above the screen bottom. When the
-    /// Dock sits at the bottom this is the pet's floor — it stands ON TOP of
-    /// the Dock; 0 when the Dock is hidden, docked to a side, or absent.
-    /// Recomputed every tick, so Dock size/orientation changes are tracked
-    /// live (the pet rides the Dock up as it appears).
+    /// REQ-BEH-08: height of the Dock band above the screen bottom — the top
+    /// surface of the Dock platform. 0 when the Dock is hidden, docked to a
+    /// side, or absent (then there is no Dock platform at all). Recomputed on
+    /// every access, so Dock size/orientation changes are tracked live.
     private var dockFloorOffset: CGFloat {
         max(0, screen.visibleFrame.minY - screen.frame.minY)
+    }
+
+    /// REQ-BEH-08 (revised): the Dock as a mountable `Platform` on the TRUE
+    /// screen floor, spanning only the visible panel's x-range (Dock
+    /// Accessibility tree — `visibleFrame` reserves the band across the whole
+    /// width and cannot localise the panel). Empty when the band is absent, the
+    /// panel frame is unknown (Accessibility not granted), or the panel is not
+    /// on this screen — floor-only, the correct never-floating degradation.
+    private func dockPlatformList() -> [Platform] {
+        let offset = dockFloorOffset
+        guard offset > 0, let panel = dockPanelProvider(),
+              panel.intersects(screen.frame) else { return [] }
+        let minX = max(0, panel.minX - screen.frame.minX)
+        let maxX = min(screen.frame.width, panel.maxX - screen.frame.minX)
+        guard maxX - minX >= 40 else { return [] }
+        return [Platform(minX: minX, maxX: maxX, topY: offset, mountable: true)]
     }
 
     /// Wireframes §4 (v0 slice): the pet follows the user's drag across
@@ -199,11 +224,13 @@ final class PetController {
               target.frame != screen.frame else { return }
         let feetX = screen.frame.minX + fsm.x
         let feetY = screen.frame.minY + fsm.y
-        // The target screen's own Dock band is its floor there (REQ-BEH-08).
-        let targetOffset = max(0, target.visibleFrame.minY - target.frame.minY)
+        // REQ-BEH-08 (revised): the target screen's floor is its own bottom —
+        // fsm.y is an absolute height above it. Whatever perch exists there
+        // (Dock / icons) is picked up from that screen's platform list on the
+        // next tick; the Dock panel only ever lives on its own screen.
         screen = target
         fsm.setDraggedPosition(x: feetX - target.frame.minX,
-                               y: max(0, feetY - target.frame.minY - targetOffset))
+                               y: max(0, feetY - target.frame.minY))
     }
 
     private func screenToLocalX(_ globalX: CGFloat) -> CGFloat {
@@ -301,10 +328,11 @@ final class PetController {
 
         // Position the panel from the feet: the dog's feet sit at
         // y = feetBaseline inside the 200-pt canvas, so the panel origin is
-        // (feetX - width/2, feetY - feetBaseline). REQ-BEH-08: the floor is
-        // the Dock top when the Dock is at the bottom of the screen.
+        // (feetX - width/2, feetY - feetBaseline). REQ-BEH-08 (revised): the
+        // floor is the TRUE screen bottom — fsm.y is already an absolute height
+        // above it (0 = desktop floor; the Dock is a platform, not an offset).
         let feetGlobalX = screen.frame.minX + fsm.x
-        let feetGlobalY = screen.frame.minY + dockFloorOffset + fsm.y
+        let feetGlobalY = screen.frame.minY + fsm.y
         positionPanel(feetGlobalX: feetGlobalX, feetGlobalY: feetGlobalY,
                       scale: scale, alpha: alpha)
 
@@ -366,12 +394,12 @@ final class PetController {
         }
         interaction.onDragMoved = { [weak self] windowOrigin, _ in
             guard let self else { return }
-            // Panel origin (global) → FSM screen-local feet position, relative
-            // to the Dock-top floor (REQ-BEH-08): feet global Y = origin.y +
-            // feetBaseline; local = global - screen.minY - dockOffset.
+            // Panel origin (global) → FSM screen-local feet position, absolute
+            // above the TRUE screen bottom (REQ-BEH-08 revised): feet global Y
+            // = origin.y + feetBaseline; local = global - screen.minY.
             let localX = windowOrigin.x + PetSprite.canvasSize.width / 2 - self.screen.frame.minX
             let localY = windowOrigin.y + PetSprite.feetBaseline
-                - self.screen.frame.minY - self.dockFloorOffset
+                - self.screen.frame.minY
             self.fsm.setDraggedPosition(x: localX, y: max(0, localY))
             // Move the panel while dragging.
             self.panel.setFrameOrigin(windowOrigin)

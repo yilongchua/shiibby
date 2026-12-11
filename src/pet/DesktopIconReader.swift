@@ -104,8 +104,8 @@ enum DesktopIconReader {
     // MARK: - attribute helpers
 
     /// Flip constant for AX(top-left) → Cocoa(bottom-left): the primary
-    /// (menu-bar / zero-origin) display's height.
-    private static func primaryHeight() -> CGFloat {
+    /// (menu-bar / zero-origin) display's height. Shared with DockPanelReader.
+    static func primaryHeight() -> CGFloat {
         (NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.screens.first)?
             .frame.height ?? 0
     }
@@ -121,7 +121,7 @@ enum DesktopIconReader {
         return AXUIElementCopyAttributeValue(el, attr as CFString, &ref) == .success && ref != nil
     }
 
-    private static func pointAttr(_ el: AXUIElement, _ attr: String) -> CGPoint? {
+    static func pointAttr(_ el: AXUIElement, _ attr: String) -> CGPoint? {
         var ref: CFTypeRef?
         guard AXUIElementCopyAttributeValue(el, attr as CFString, &ref) == .success,
               let v = ref, CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
@@ -130,7 +130,7 @@ enum DesktopIconReader {
         return p
     }
 
-    private static func sizeAttr(_ el: AXUIElement, _ attr: String) -> CGSize? {
+    static func sizeAttr(_ el: AXUIElement, _ attr: String) -> CGSize? {
         var ref: CFTypeRef?
         guard AXUIElementCopyAttributeValue(el, attr as CFString, &ref) == .success,
               let v = ref, CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
