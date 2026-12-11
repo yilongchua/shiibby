@@ -29,9 +29,12 @@ shiibby/
 │   │   ├── PetSprite.swift        ← frame atlas + animation table (row/frames/fps)
 │   │   ├── PetAnimator.swift      ← 60 fps loop (.common-mode Timer; monotonic
 │   │   │                            systemUptime — switched off CVDisplayLink)
-│   │   └── PetController.swift    ← per-tick FSM↔view↔physics orchestration,
-│   │                                feet-anchored Dock-top positioning,
-│   │                                platformProvider, drag re-anchoring
+│   │   ├── PetController.swift    ← per-tick FSM↔view↔physics orchestration,
+│   │   │                            feet-anchored Dock-top positioning,
+│   │   │                            platform/desktop-icon providers, re-anchoring
+│   │   └── DesktopIconReader.swift ← REQ-BEH-09 position source (opt-in AX):
+│   │                                Finder desktop-icon frames via Accessibility,
+│   │                                never prompts, empty when ungranted
 │   │
 │   ├── behavior/
 │   │   ├── BehaviorFSM.swift      ← state machine + weighted random selection

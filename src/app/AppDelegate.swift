@@ -28,6 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let undoPanel = UndoBarPanel()
     private var undoCountdownTimer: Timer?
 
+    // REQ-BEH-09: desktop-icon platform source (opt-in Accessibility).
+    private let desktopIcons = DesktopIconCache()
+
     // MARK: - lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -63,6 +66,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         petController = PetController(screen: screen, focusGuard: focusGuard,
                                        bubbles: bubbles, settings: settings)
         petController.statusItemXProvider = { [weak statusBar] in statusBar?.statusItemScreenX }
+        // REQ-BEH-09: feed desktop-icon tops as perchable platforms. The cache
+        // reads Finder via Accessibility off the main thread (empty until the
+        // user grants the permission — shiibby never prompts).
+        desktopIcons.start()
+        petController.desktopIconProvider = { [weak self] in
+            self?.desktopIcons.framesGlobalCocoa() ?? []
+        }
         petController.start()
 
         // Wellness nudges.
@@ -301,6 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         chatUI?.stop()
         wellness?.stop()
         meetingDetector.stop()
+        desktopIcons.stop()
         petController?.stop()
         if let m = globalKeyMonitor { NSEvent.removeMonitor(m) }
         if let m = localKeyMonitor { NSEvent.removeMonitor(m) }

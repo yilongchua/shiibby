@@ -32,6 +32,12 @@ final class PetController {
     /// separately; empty (default) = floor-only. Polled every tick, so the
     /// provider must stay cheap (cache internally).
     var platformProvider: () -> [Platform] = { [] }
+    /// REQ-BEH-09 position source (opt-in Accessibility): desktop-icon frames in
+    /// GLOBAL Cocoa coords (bottom-left origin, y-up). `tick()` converts these to
+    /// screen-local `Platform`s for the pet's current screen each frame, so the
+    /// coordinate math stays here (which owns `screen` + `dockFloorOffset`).
+    /// Empty (default) when Accessibility is not granted → floor-only.
+    var desktopIconProvider: () -> [CGRect] = { [] }
     /// Wellness nudger reference (activity notes + suppression).
     weak var wellness: WellnessNudger?
     /// Meeting state feeds suppression + choreography triggers.
@@ -118,13 +124,20 @@ final class PetController {
     // MARK: - tick
 
     private func tick(dt: CGFloat) {
+        // Manual/test platforms + live desktop-icon tops (REQ-BEH-09), both in
+        // FSM screen-local space. Icon frames arrive in global Cocoa coords and
+        // are mapped to this screen's local floor-relative platforms here.
+        let iconPlatforms = DesktopIconReader.platforms(
+            from: desktopIconProvider(),
+            screen: screen.frame,
+            floorOffset: dockFloorOffset)
         let ctx = BehaviorFSMContext(
             screenBounds: screenLocalBounds(),
             statusItemX: statusItemXProvider().map { screenToLocalX($0) },
             screenTop: screen.frame.height,
             walksEnabled: settings.behavior.walksEnabled,
             focusSuppressed: focusGuard.shouldHide,
-            platforms: platformProvider())
+            platforms: platformProvider() + iconPlatforms)
 
         let events = fsm.tick(dt: dt, ctx: ctx)
         handle(events: events)
