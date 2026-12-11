@@ -25,7 +25,13 @@ if [ -d assets/sprites ]; then
   cp -R assets/sprites "$APP/Contents/Resources/sprites"
 fi
 
-echo "→ ad-hoc codesign (local use only)…"
-codesign --force --sign - "$APP"
+echo "→ codesign…"
+if security find-certificate -c "shiibby-local" >/dev/null 2>&1; then
+  codesign --force --deep --sign "shiibby-local" --identifier local.shiibby "$APP"
+  echo "  signed with stable identity 'shiibby-local' (TCC/Accessibility grants persist across rebuilds)"
+else
+  codesign --force --sign - "$APP"
+  echo "  ad-hoc signed — run 'bash scripts/setup-signing.sh' once so Accessibility grants survive rebuilds"
+fi
 
 echo "✓ built $APP"
