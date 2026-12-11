@@ -89,6 +89,9 @@ struct BehaviorFSM {
     static let dockJumpChance: CGFloat = 0.10   // autonomous leap-off chance per walk end
     static let dockJumpLift: CGFloat = 380      // px/s upward launch velocity
     static let dockJumpHopRange: ClosedRange<CGFloat> = 70...160  // px/s horizontal drift
+    // REQ-BEH-08 idle fidget: cumulative seconds perched + idle on the Dock top
+    // before the pet leaps off on its own (re-rolled after every leap).
+    static let dockJumpIdleRange: ClosedRange<CGFloat> = 30...90
 
     // MARK: state
 
@@ -104,6 +107,10 @@ struct BehaviorFSM {
     private var behaviorTime: CGFloat = 0
     private var idleWait: CGFloat = 0
     private var nextWalkIn: CGFloat
+    /// REQ-BEH-08 idle fidget: seconds of cumulative perch-idle left before the
+    /// pet leaps off the Dock on its own. Accrues only while grounded + idle;
+    /// re-rolled after every leap; reset by user interaction.
+    private var dockJumpWait: CGFloat
     private var petReadyIn: CGFloat = 0
     private var cornerWait: CGFloat = BehaviorFSM.cornerHideAfter
     private var edgeWait: CGFloat = BehaviorFSM.edgeWaitAfter
@@ -122,6 +129,7 @@ struct BehaviorFSM {
         self.y = y
         self.rng = rng
         self.nextWalkIn = Self.rollIdleBeforeWalk(rng)
+        self.dockJumpWait = Self.rollDockJumpWait(rng)
     }
 
     // MARK: pure helpers (testable without ticking)
@@ -137,6 +145,10 @@ struct BehaviorFSM {
 
     static func rollIdleBeforeWalk(_ rng: () -> CGFloat) -> CGFloat {
         idleBeforeWalkRange.lowerBound + rng() * (idleBeforeWalkRange.upperBound - idleBeforeWalkRange.lowerBound)
+    }
+
+    static func rollDockJumpWait(_ rng: () -> CGFloat) -> CGFloat {
+        dockJumpIdleRange.lowerBound + rng() * (dockJumpIdleRange.upperBound - dockJumpIdleRange.lowerBound)
     }
 
     static func rollWalkTarget(from x: CGFloat, bounds: CGRect, rng: () -> CGFloat) -> CGFloat {
@@ -188,6 +200,7 @@ struct BehaviorFSM {
         petReadyIn = BehaviorFSM.petCooldown
         cornerWait = BehaviorFSM.cornerHideAfter
         edgeWait = BehaviorFSM.edgeWaitAfter
+        dockJumpWait = Self.rollDockJumpWait(rng)
         if case .edgeHide = behavior {
             // Petting the 24 px peek also triggers the hop-back emergence.
             beginEdgeEmerge()
@@ -223,6 +236,7 @@ struct BehaviorFSM {
         behaviorTime = 0
         cornerWait = BehaviorFSM.cornerHideAfter
         edgeWait = BehaviorFSM.edgeWaitAfter
+        dockJumpWait = Self.rollDockJumpWait(rng)
     }
 
     /// Click reaction: quick wave.
@@ -236,6 +250,7 @@ struct BehaviorFSM {
         }
         cornerWait = BehaviorFSM.cornerHideAfter
         edgeWait = BehaviorFSM.edgeWaitAfter
+        dockJumpWait = Self.rollDockJumpWait(rng)
         if case .edgeHide = behavior {
             beginEdgeEmerge()
             return true
@@ -250,6 +265,7 @@ struct BehaviorFSM {
         behaviorTime = 0
         cornerWait = BehaviorFSM.cornerHideAfter
         edgeWait = BehaviorFSM.edgeWaitAfter
+        dockJumpWait = Self.rollDockJumpWait(rng)
         airBody = nil
     }
 
@@ -273,7 +289,7 @@ struct BehaviorFSM {
     /// carries it back down to the floor (Dock top) with a landing squash.
     /// Only fires from grounded states. Returns true when it fired.
     @discardableResult
-    mutating func beginDockJump(direction: CGFloat? = nil) -> Bool {
+    mutating func beginDockJump(direction: CGFloat? = nil, resetsIgnoredTimers: Bool = true) -> Bool {
         switch behavior {
         case .idle, .walk, .oneShot, .cornerParked, .edgeHide:
             break
@@ -288,8 +304,16 @@ struct BehaviorFSM {
         behavior = .airborne
         behaviorTime = 0
         squash = 0
-        cornerWait = BehaviorFSM.cornerHideAfter
-        edgeWait = BehaviorFSM.edgeWaitAfter
+        // Re-roll the idle-fidget timer so the next autonomous leap is a fresh
+        // 30–90 s away, whichever trigger fired this one.
+        dockJumpWait = Self.rollDockJumpWait(rng)
+        // The boredom fidget passes resetsIgnoredTimers: false — a leap fired by
+        // idling must not starve the corner-park / edge-hide ignore chain. Only
+        // a deliberate leap (double-click) or real interaction resets those.
+        if resetsIgnoredTimers {
+            cornerWait = BehaviorFSM.cornerHideAfter
+            edgeWait = BehaviorFSM.edgeWaitAfter
+        }
         return true
     }
 
@@ -359,6 +383,20 @@ struct BehaviorFSM {
             cornerWait = max(0, cornerWait - d)
             if behavior == .idle {
                 idleWait += d
+                // REQ-BEH-08 boredom fidget: after 30–90 s of cumulative idle
+                // perched on the Dock top, leap off on our own — the same
+                // launch → arc → land-with-squash machinery as the other
+                // triggers. Accrues only while grounded on the floor (y ≈ 0,
+                // so never on a platform); pauses during walks / hidden
+                // states. The leap passes resetsIgnoredTimers: false so it can
+                // never starve the corner-park / edge-hide ignore chain.
+                if y <= 0.5 {
+                    dockJumpWait -= d
+                    if dockJumpWait <= 0 {
+                        _ = beginDockJump(resetsIgnoredTimers: false)
+                        return events
+                    }
+                }
                 if cornerWait <= 0 && ctx.walksEnabled && standingPlatform(ctx) == nil {
                     // Ignored for 5 min (REQ-BEH-04): park at the nearest
                     // bottom corner. Takes priority over ordinary walking.

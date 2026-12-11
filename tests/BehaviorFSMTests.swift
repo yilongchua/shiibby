@@ -175,7 +175,10 @@ func runBehaviorFSMTests() -> [String] {
     // Skip the first walk opportunity by ticking with walks disabled briefly? No —
     // cornerWait only decrements in idle/cornerParked; a walk resets it. Use walks
     // disabled for the first stretch so idle accumulates, then enable.
-    for _ in 0..<3100 {  // ~310 s at 0.1 s ticks, walks off
+    // 340 s at 0.1 s ticks. Budget absorbs the REQ-BEH-08 idle fidget leaps
+    // (each pauses cornerWait accrual ~2 s without ever resetting it), so
+    // cornerWait is guaranteed burned down before walks come back on.
+    for _ in 0..<3400 {
         _ = fsm.tick(dt: 0.1, ctx: testCtx(walks: false))
     }
     for _ in 0..<100 {  // walks on: corner park should trigger from the idle budget
@@ -204,12 +207,14 @@ func runBehaviorFSMTests() -> [String] {
     var sawEdgeEvt = false
     var sawEmergeEvt = false
     // Burn the 300 s corner timer with walks disabled (ordinary walks would
-    // pause the countdown and stretch it past the tick budget).
-    for _ in 0..<3100 {
+    // pause the countdown and stretch it past the tick budget). 340 s leaves
+    // margin for the REQ-BEH-08 idle fidget leaps, which pause accrual ~2 s
+    // each without ever resetting cornerWait.
+    for _ in 0..<3400 {
         _ = fsm.tick(dt: 0.1, ctx: testCtx(walks: false))
     }
     // Walks back on → corner park has priority → fires on the first tick.
-    for _ in 0..<10 {
+    for _ in 0..<100 {
         let evts = fsm.tick(dt: 0.1, ctx: testCtx())
         for e in evts where e == .cornerParked { sawCornerEvt = true }
         if sawCornerEvt { break }
@@ -308,6 +313,51 @@ func runBehaviorFSMTests() -> [String] {
     expect(!fsm.beginDockJump(), "no dock jump while dragging", &f)
     fsm.releaseDrag(vx: 0, vy: 0, bounds: testBounds)
     expect(!fsm.beginDockJump(), "no dock jump while airborne", &f)
+
+    // 16. REQ-BEH-08 boredom fidget: after 30–90 s of cumulative idle perched
+    //     on the Dock, the pet leaps off on its own — reusing the dock-jump
+    //     airborne/settle machinery. rng 0.0 rolls the wait to the 30 s floor,
+    //     so the leap must fire at ~30 s and never before. Walks stay disabled
+    //     so the pet remains idle and the timer accrues continuously.
+    expect(BehaviorFSM.dockJumpIdleRange == 30...90, "idle fidget range is 30–90 s", &f)
+    expectNear(BehaviorFSM.rollDockJumpWait({ 0.0 }), 30, 0.001, "fidget wait at floor", &f)
+    expectNear(BehaviorFSM.rollDockJumpWait({ 0.5 }), 60, 0.001, "fidget wait at midpoint", &f)
+    expectNear(BehaviorFSM.rollDockJumpWait({ 1.0 }), 90, 0.001, "fidget wait at ceiling", &f)
+    fsm = BehaviorFSM(x: 700, rng: { 0.0 })
+    var sawFidget = false
+    var firedTick = -1
+    for i in 0..<700 {  // 70 s budget at 0.1 s ticks
+        _ = fsm.tick(dt: 0.1, ctx: testCtx(walks: false))
+        if fsm.airLaunchKind == .dockJump && fsm.behavior == .airborne {
+            sawFidget = true
+            firedTick = i
+            break
+        }
+    }
+    expect(sawFidget, "idle fidget leap fires while perched on the Dock", &f)
+    expect(firedTick >= 295 && firedTick <= 320,
+           "fidget respects the 30 s floor (fired at tick \(firedTick))", &f)
+    // The leap lands back on the Dock floor with the normal settle. ThrowPhysics
+    // clamps steps to 1/30 s, so at dt=0.1 the ~1.6 s flight + 0.3 s settle takes
+    // ~52 ticks; 80 leaves margin. (dockJumpWait was re-rolled to 30 at launch,
+    // so the trailing idle ticks can't re-fire a fidget.)
+    for _ in 0..<80 { _ = fsm.tick(dt: 0.1, ctx: testCtx(walks: false)) }
+    if case .idle = fsm.behavior {} else {
+        f.append("fidget settles back to idle, got \(fsm.behavior)")
+    }
+    expectNear(fsm.y, 0, 0.001, "fidget lands back on the Dock floor", &f)
+    // User interaction re-rolls the fidget timer: pet right after the landing,
+    // then prove no second leap within the next 25 s (below the 30 s floor).
+    expect(fsm.handlePet(), "pet fires after fidget settle", &f)
+    var secondFidget = false
+    for _ in 0..<250 {  // 25 s of idle — under the 30 s floor
+        _ = fsm.tick(dt: 0.1, ctx: testCtx(walks: false))
+        if fsm.airLaunchKind == .dockJump && fsm.behavior == .airborne {
+            secondFidget = true
+            break
+        }
+    }
+    expect(!secondFidget, "interaction resets the fidget timer (no leap within 25 s)", &f)
 
     return f
 }

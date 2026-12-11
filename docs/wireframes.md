@@ -107,8 +107,13 @@ and the pet walks the screen bottom as before.
 *Jump off the dock* reuses the airborne physics: `beginDockJump()` launches the
 body upward (~380 px/s → ~130 px apex) with a random sideways drift
 (70–160 px/s), and gravity carries it back to the Dock top with the usual
-landing squash + settle. It fires autonomously on ~10% of walk completions and
-on demand from a double-click.
+landing squash + settle. It fires autonomously on ~10% of walk completions, on
+demand from a double-click, and — as a boredom fidget — after 30–90 s of
+cumulative idle perched on the Dock top. A `dockJumpWait` timer accrues only
+while the pet is grounded (y ≈ 0) and `.idle`; it pauses during walks and
+hidden states, re-rolls after every leap, and is reset by user interaction.
+The fidget leap passes `resetsIgnoredTimers: false`, so it never starves the
+corner-park / edge-hide ignore chain — only real interaction resets those.
 
 Z-order: the Dock's own window sits at level 20, so the pet panel renders at
 Dock + 1 — otherwise the Dock band paints over the paws and the pet looks
