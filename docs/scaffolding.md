@@ -24,14 +24,19 @@ shiibby/
 │   │                                  (Focus session / Settings / Hide / Quit)
 │   │
 │   ├── pet/
-│   │   ├── PetWindow.swift        ← transparent NSPanel, one per screen
+│   │   ├── PetWindow.swift        ← transparent NSPanel, one per screen (Dock+1 level)
 │   │   ├── PetView.swift          ← drawing surface (Canvas / sprite blit)
 │   │   ├── PetSprite.swift        ← frame atlas + animation table (row/frames/fps)
-│   │   └── PetAnimator.swift      ← 60 fps loop (CVDisplayLink)
+│   │   ├── PetAnimator.swift      ← 60 fps loop (.common-mode Timer; monotonic
+│   │   │                            systemUptime — switched off CVDisplayLink)
+│   │   └── PetController.swift    ← per-tick FSM↔view↔physics orchestration,
+│   │                                feet-anchored Dock-top positioning,
+│   │                                platformProvider, drag re-anchoring
 │   │
 │   ├── behavior/
 │   │   ├── BehaviorFSM.swift      ← state machine + weighted random selection
-│   │   ├── InteractionHandler.swift ← click / double-click / petting / drag / right-click
+│   │   ├── InteractionHandler.swift ← click / double-click / drag (NSEvent → FSM)
+│   │   ├── PettingDetector.swift  ← petting-gesture math (84 px / 1.25 s / 12 s cd)
 │   │   ├── FocusGuard.swift       ← instant auto-hide: typing / fullscreen / media
 │   │   ├── ExitAnimation.swift    ← menu-bar exit & entrance choreography: run to
 │   │   │                            status item → shrink-rise → pulse; entrance =
@@ -82,7 +87,7 @@ shiibby/
 │   │   │                            multi-turn; optional --safe-mode
 │   │   ├── Availability.swift     ← per-provider probing (/v1/models · hermes
 │   │   │                            --version) at launch / wake / 5 min
-│   │   └── ChatBubble.swift       ← 💬 badge, input bubble, streaming view,
+│   │   └── ChatBubbleController.swift ← 💬 badge, input bubble, streaming view,
 │   │                                active-provider label
 │   │   (future, policy REQ-CHAT-07 — not shipped in v1:
 │   │    providers/OpenAI.swift, providers/Anthropic.swift, Keychain.swift)
@@ -90,27 +95,38 @@ shiibby/
 │   └── settings/
 │       ├── Settings.swift         ← JSON-persisted settings, schemaVersion +
 │       │                            additive migrations, rules store model
-│       └── SettingsWindow.swift   ← SwiftUI settings panel (tabbed)
+│       └── SettingsRootView.swift ← SwiftUI settings panel (tabbed)
 │
 ├── assets/
-│   ├── sprites/                   ← pet animation atlases (webp / png)
-│   ├── sounds/                    ← optional UI sounds
+│   ├── sprites/                   ← pet animation atlases (webp / png) — not yet
+│   │                                created; procedural drawing until the M4 skin
+│   ├── sounds/                    ← optional UI sounds (not yet created)
 │   └── Info.plist                 ← bundle plist template (LSUIElement = 1)
 │
 ├── scripts/
 │   ├── build.sh                   ← swiftc → .app bundle → ad-hoc codesign
-│   ├── run.sh                     ← build + launch
-│   └── package.sh                 ← zip the release artifact
+│   ├── run.sh                     ← build + pkill old + launch
+│   ├── test.sh                    ← compile src+tests → run 17-suite runner
+│   ├── package.sh                 ← zip the release artifact
+│   └── verify/                    ← throwaway live-probe harnesses (chat, mock OAI)
 │
-└── tests/
-    ├── BehaviorFSMTests.swift     ← FSM transition + weighting tests
-    ├── ThrowPhysicsTests.swift    ← physics integration tests
-    ├── ScheduleEngineTests.swift  ← rule firing, idempotence, rail pipeline,
-    │                                deferral caps, catch-up logic, schema
-    │                                migrations, registry dispatch, app-not-found
-    └── HermesCLIProviderTests.swift ← NDJSON parsing (init/text/result),
-                                    session-id capture, --resume arg assembly,
-                                    timeout / absent-CLI paths
+└── tests/                         ← 17 suites; main.swift is the only runner,
+    │                                each suite exposes run<Name>Tests() -> [String]
+    ├── BehaviorFSMTests.swift     ← FSM transitions, weighting, dock-jump + fidget
+    ├── CorePhysicsTests.swift     ← physics integration (planned ThrowPhysicsTests)
+    ├── PlatformTests.swift        ← platform perching physics + FSM (REQ-BEH-09)
+    ├── PanelLevelTests.swift      ← Dock-perch z-order (pet Dock+1 / overlay Dock+2)
+    ├── ScheduleEngineTests.swift  ← firing, idempotence, catch-up, registry dispatch,
+    │                                app-not-found pause/resume
+    ├── SafetyRailsTests.swift     ← rail pipeline order + per-rail verdicts
+    ├── AuditLogTests.swift        ← append-only JSONL format
+    ├── AppCatalogTests.swift      ← live app enumeration + bundleId resolution
+    ├── LogicTests.swift           ← Settings persistence + mergedForSave (REQ-SCH-16)
+    ├── ChatTests.swift            ← chat gating + registry routing
+    ├── ProviderRegistryTests.swift ← provider registry + availability
+    ├── HermesCLIProviderTests.swift ← NDJSON parsing, session-id, --resume, timeouts
+    └── main.swift                 ← runner + embedded PettingDetector / ExitAnimation
+                                     / MeetingState / WellnessNudger suites
 ```
 
 ## Folder responsibilities

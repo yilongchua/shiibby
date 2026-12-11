@@ -68,14 +68,16 @@ Entry point. Creates `NSApplication`, sets activation policy from
 | `PetWindow.swift` | Transparent `NSPanel` per screen: Dock+1 level (above the Dock band so a perched pet's feet stay visible), non-activating, all Spaces, mouse pass-through except pet rect | `NSPanel`, `NSWindow.Level`, `CGWindowLevelForKey` | Never key/main window; focus stealing is a phase-gate failure |
 | `PetView.swift` | Drawing surface; sprite blit + flip + scale transitions | `NSView` (AppKit) | SwiftUI Canvas acceptable *inside* the view; window chrome stays AppKit |
 | `PetSprite.swift` | Frame atlas loading; animation table (row / frames / fps per behavior); skin = atlas + table | — | Skin switch (M4) swaps atlas + table at runtime, no restart |
-| `PetAnimator.swift` | 60 fps loop on `CVDisplayLink`, monotonic clock | `CVDisplayLink` | Sleep/wake safe by design (monotonic time, never wall-clock) |
+| `PetAnimator.swift` | 60 fps loop on a `.common`-mode `Timer` (monotonic clock, `systemUptime`) | `Timer` + `systemUptime` | Switched from `CVDisplayLink` so ticks keep firing during modal tracking loops / window drags. Sleep/wake safe by design (monotonic time, never wall-clock) |
+| `PetController.swift` | Per-tick orchestration: drives the FSM↔view↔physics loop, maps behavior → animation + feet-anchored panel position on the Dock top, holds the `platformProvider`, handles double-click dock-jump and drag re-anchoring to the screen under the feet | glue over `behavior/` + `physics/` + `pet/` | Added during M1/M2 — not in the original tree. The single render + positioning funnel between the FSM and the window |
 
 ### `src/behavior/` — what the pet does & when → REQ-BEH-01..07, REQ-MTG-03
 
 | File | Owns | Notes |
 |------|------|-------|
 | `BehaviorFSM.swift` | State machine + weighted random selection; states: idle (~77% dominant), walk-L/R, one-shots (cute/wave/jump/review), rest, corner-park/edge-hide, MenuBarExit/MenuBarEnter, FocusHidden, Hidden | Holds/exit timing pattern: entry 0.18 s, exit 0.32 s (desktop-pet-dog values) |
-| `InteractionHandler.swift` | Click / double-click / petting (84 px · 1.25 s · 12 s cooldown) / drag / right-click menus | Feeds FSM + physics; never mutates window level directly |
+| `InteractionHandler.swift` | Click / double-click / drag translation (NSEvent → FSM calls); defers petting-gesture math to `PettingDetector` | Feeds FSM + physics; never mutates window level directly. The pet right-click context menu (REQ-BEH-07 meeting toggle) is **not yet wired** |
+| `PettingDetector.swift` | Petting-gesture math: ≥84 px cumulative back-and-forth within 1.25 s → fire; 12 s cooldown; pure value type | Extracted from InteractionHandler so the gesture is unit-tested headlessly (PettingDetector suite) |
 | `FocusGuard.swift` | Instant auto-hide: keydown <3 s, media app frontmost, ≥98% fullscreen window | **Instant, never animated** — animation is for deliberate transitions only |
 | `ExitAnimation.swift` | Menu-bar exit choreography (run → shrink-rise → pulse request) + entrance (gravity drop + squash via ThrowPhysics) | REQ-MTG-03; driven by MeetingState or manual hide; ~1.5–2.5 s exit / ~1 s entrance |
 | `BubbleManager.swift` | Bubble queue, suppression flags (focus / meeting / drag / already-visible), show/hide timers | Single funnel for all bubble text (wellness, jokes, rule notices, chat status) |
@@ -85,7 +87,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 
 | File | Owns | Notes |
 |------|------|-------|
-| `ThrowPhysics.swift` | Gravity drop, throw velocity + spin, wall bounce (restitution ~0.2), landing squash ramp | Constants family derived from clawd-on-desk (`gravity.js`): g = 2800 px/s², max fall 2400 px/s, 16 ms frame. Also powers the entrance animation — keep it generic (no meeting knowledge inside) |
+| `ThrowPhysics.swift` | Gravity drop, throw velocity + spin, wall bounce (restitution ~0.2), landing squash ramp; also `Platform` support (REQ-BEH-09: land on the highest platform top crossed while over its span, else the floor) | **Shipped constants (softened from the clawd-on-desk reference per REQ-BEH-02): g = 560 px/s², max fall 1200 px/s, per-step clamp 1/30 s.** Also powers the entrance animation — keep it generic (no meeting knowledge inside) |
 
 ### `src/schedule/` — enforcement core → REQ-SCH-01..15
 
@@ -117,7 +119,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 | `providers/OpenAICompatible.swift` | Provider 1: OpenAI-shaped SSE streaming client (default `http://192.168.1.209:9000/v1`; models via `/v1/models`) | Also covers LM Studio, Ollama, and any future OpenAI-shaped local server. The only place shiibby opens a socket |
 | `providers/HermesCLI.swift` | Provider 2: subprocess `hermes chat -q "<msg>" --oneshot --format stream-json` (+ `--resume <session_id>` from previous `result`, optional `--safe-mode`); NDJSON parser: `system/init` → thinking, `text` → stream chunks, `result` → capture session_id (+ tokens/duration footer) | Bridge live-verified 2026-12-10 on Hermes v0.23.6 incl. multi-turn recall. Never bundles or requires Hermes; absent CLI → provider disabled |
 | `Availability.swift` | Per-provider probing: `GET /v1/models` (2 s timeout) + `hermes --version` exit-0; cadence launch / wake / 5 min while chat enabled; per-provider status for settings UI | Cheap probes only — no model calls in probing |
-| `ChatBubble.swift` | 💬 badge on pet (only when active provider available), input bubble, streaming text view, active-provider label, thinking pose, Esc/click-away cancel, in-bubble "unavailable" note | Shares BubbleManager suppression flags |
+| `ChatBubbleController.swift` | 💬 badge on pet (only when active provider available), input bubble, streaming text view, active-provider label, thinking pose, Esc/click-away cancel, in-bubble "unavailable" note | Shares BubbleManager suppression flags |
 | *(future)* `providers/OpenAI.swift`, `providers/Anthropic.swift`, `Keychain.swift` | Cloud adapters (ChatGPT API, Claude API) under the REQ-CHAT-07 policy: per-provider opt-in, Keychain keys, persistent "cloud" badge | NOT shipped in v1 — they are the reference example of what the registry extension point is for. Cursor is not viable (no public chat API) |
 
 ### `src/settings/` — persistence & UI → REQ-SYS-02
@@ -125,34 +127,47 @@ Entry point. Creates `NSApplication`, sets activation policy from
 | File | Owns | Notes |
 |------|------|-------|
 | `Settings.swift` | JSON model + load/save (`settings.json`), `schemaVersion` + additive migrations, defaults, reset-to-defaults; covers rules, protected apps, chat provider config (active provider, per-provider settings, safe-mode), behavior prefs | Codable; round-trip + migration unit tested |
-| `SettingsWindow.swift` | SwiftUI tabbed window: Schedule / Chat (provider picker + per-provider config) / Pet-Behavior / About | AppKit elsewhere; SwiftUI only here (conventions, scaffolding.md) |
+| `SettingsRootView.swift` | SwiftUI tabbed window: Behavior / Schedule (per-rule enable checkboxes, REQ-SCH-16) / Chat (provider picker + per-provider config) / About | AppKit elsewhere; SwiftUI only here (conventions, scaffolding.md). Named `SettingsRootView`, not `SettingsWindow` |
 
 ## `assets/` — data only, no code
 
 | Path | Owns |
 |------|------|
-| `sprites/` | Per-skin animation atlases (webp/png) + animation tables (row/frames/fps). ≥2 skins at M4 |
-| `sounds/` | Optional minimal UI blips only (non-goal: anything beyond that) |
+| `sprites/` | Per-skin animation atlases (webp/png) + animation tables (row/frames/fps). ≥2 skins at M4. **Not yet created** — the pet draws procedurally today; this dir lands with the first atlas skin (REQ-PET-03), and `build.sh` copies it only when present |
+| `sounds/` | Optional minimal UI blips only (non-goal: anything beyond that). **Not yet created** |
 | `Info.plist` | Bundle plist template: `LSUIElement=1`, `CFBundleIdentifier=local.shiibby`, `LSMinimumSystemVersion=13.0`, `NSHighResolutionCapable=1` |
 
 ## `scripts/` — reproducible local build
 
 | Script | Does |
 |--------|------|
-| `build.sh` | `swiftc -O` over `find src -name '*.swift'` → assemble `.app` → copy plist/sprites → ad-hoc codesign (`codesign --force --sign -`) |
-| `run.sh` | build + launch |
+| `build.sh` | `swiftc -O` over `find src -name '*.swift'` → assemble `.app` → copy plist (+ `sprites` if present) → ad-hoc codesign (`codesign --force --sign -`) |
+| `run.sh` | build + `pkill` old instance + launch |
+| `test.sh` | compile every `src/*.swift` (minus `main.swift`) + `tests/*` → run the 17-suite runner headlessly |
 | `package.sh` | zip the release artifact |
+| `verify/` | throwaway live-probe harnesses (chat endpoint, mock OpenAI server) — not part of the build/test path |
 
 ## `tests/` — pure-logic unit tests
 
-Runnable via `swiftc` + a test main (no Xcode test runner). Current plan:
+Runnable via `swiftc` + a test main (no Xcode test runner). `tests/main.swift` is
+the only top-level runner; each suite file exposes `run<Name>Tests() -> [String]`.
+Shipped suites (17 green via `scripts/test.sh`):
 
 | File | Covers |
 |------|--------|
-| `BehaviorFSMTests.swift` | Transition legality, weighting distribution, hold timings |
-| `ThrowPhysicsTests.swift` | Drop height → landing squash, throw/bounce integration |
-| `ScheduleEngineTests.swift` | Firing with injected clock, idempotence, catch-up, rail pipeline order, deferral caps, schema migrations, registry dispatch, app-not-found pause/resume |
-| `HermesCLIProviderTests.swift` | NDJSON fixture parsing (init/text/result), session-id capture, `--resume` arg assembly, timeout/absent-CLI paths |
+| `BehaviorFSMTests.swift` | Transition legality, weighting distribution, hold timings, dock-jump + idle fidget (REQ-BEH-08) |
+| `CorePhysicsTests.swift` | Drop height → landing squash, throw/bounce integration (was planned as `ThrowPhysicsTests.swift`) |
+| `PlatformTests.swift` | Platform physics + FSM: land-on / miss-through / highest-wins / stand / drop / constrained stroll (REQ-BEH-09) |
+| `PanelLevelTests.swift` | Dock-perch z-order (pet = Dock+1, overlays = Dock+2) |
+| `ScheduleEngineTests.swift` | Firing with injected clock, idempotence, catch-up, registry dispatch, app-not-found pause/resume |
+| `SafetyRailsTests.swift` | Rail pipeline order + per-rail verdicts |
+| `AuditLogTests.swift` | Append-only JSONL format |
+| `AppCatalogTests.swift` | Live app enumeration + bundleId resolution |
+| `LogicTests.swift` | Settings persistence + `mergedForSave` save-merge ownership (REQ-SCH-16) |
+| `ChatTests.swift` | Chat gating + registry routing |
+| `ProviderRegistryTests.swift` | Provider registry + availability |
+| `HermesCLIProviderTests.swift` | NDJSON parsing (init/text/result), session-id capture, `--resume` assembly, timeout/absent-CLI paths |
+| *(embedded)* | PettingDetector, ExitAnimation, MeetingState, WellnessNudger suites run from `main.swift` |
 
 ## Where new code goes
 
