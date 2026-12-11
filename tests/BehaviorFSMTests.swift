@@ -378,6 +378,21 @@ func runBehaviorFSMTests() -> [String] {
     fsm.arrowWalk(dir: 1, bounds: testBounds)
     if case .airborne = fsm.behavior {} else { f.append("arrowWalk ignored while airborne, got \(fsm.behavior)") }
 
+    // 18. REQ-BEH-11 double jump: ↑ from the ground is the first leap; ↑ again
+    //     mid-air adds one extra impulse; a third is refused (max 2 per airtime).
+    fsm = BehaviorFSM(x: 700, rng: { 0.5 })
+    expect(fsm.beginDockJump(direction: 1), "first jump fires from idle", &f)
+    expect(fsm.tryDoubleJump(), "double jump fires mid-air", &f)
+    if case .airborne = fsm.behavior {} else { f.append("still airborne after double jump") }
+    expect(!fsm.tryDoubleJump(), "third jump refused (max 2 per airtime)", &f)
+
+    // 19. REQ-BEH-11 arrow combo: the step multiplier triples per chained press
+    //     and is capped at 9×.
+    expect(BehaviorFSM.arrowStepMultiplier(combo: 1) == 1, "combo ×1", &f)
+    expect(BehaviorFSM.arrowStepMultiplier(combo: 2) == 3, "combo ×3", &f)
+    expect(BehaviorFSM.arrowStepMultiplier(combo: 3) == 9, "combo ×9", &f)
+    expect(BehaviorFSM.arrowStepMultiplier(combo: 8) == 9, "combo capped at ×9", &f)
+
     return f
 }
 

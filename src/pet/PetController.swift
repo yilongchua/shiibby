@@ -128,7 +128,11 @@ final class PetController {
     /// in a controllable state.
     func handleArrowDown(_ keyCode: UInt16) {
         switch keyCode {
-        case 126: _ = fsm.beginDockJump(direction: fsm.facingRight ? 1 : -1)   // ↑ jump
+        case 126:
+            // ↑ jump; pressed again mid-air → double jump (REQ-BEH-11).
+            if !fsm.beginDockJump(direction: fsm.facingRight ? 1 : -1) {
+                _ = fsm.tryDoubleJump()
+            }
         case 123: fsm.arrowWalk(dir: -1, bounds: screenLocalBounds())          // ← left
         case 124: fsm.arrowWalk(dir: 1, bounds: screenLocalBounds())           // → right
         default: break

@@ -74,6 +74,11 @@ struct BehaviorFSM {
     // Documented constants (wireframes §2–§3, §9).
     static let walkSpeed: CGFloat = 42          // px/s
     static let runSpeed: CGFloat = 63           // 1.5 × walk — menu-bar exit run
+    // REQ-BEH-11: arrow-movement combo — each chained ←/→ press triples the step
+    // and the arrow-walk speed. Base step, chain window, and multiplier cap.
+    static let arrowBaseStep: CGFloat = 70
+    static let arrowComboWindow: CGFloat = 0.7
+    static let arrowComboMaxMultiplier: CGFloat = 9
     static let petCooldown: CGFloat = 12        // s between hover-pet reactions
     static let cornerHideAfter: CGFloat = 300   // s of idle before corner parking
     static let riseDuration: CGFloat = 0.4      // menu-bar shrink-and-rise
@@ -117,6 +122,12 @@ struct BehaviorFSM {
     private var walkTarget: CGFloat = 0
     private var cornerReached = false
     private var arrowWalking = false   // REQ-BEH-10: user is driving the walk with arrow keys
+    // REQ-BEH-11: double jump + arrow-movement combo state.
+    private var jumpCount = 0            // jumps used this airtime (max 2)
+    private var arrowCombo = 0           // consecutive same-direction ←/→ presses
+    private var arrowComboDir: CGFloat = 0
+    private var arrowComboTimer: CGFloat = 0
+    private var arrowSpeedMult: CGFloat = 1
     private var airBody: ThrowPhysics.Body?
     /// Why the current airborne body launched (animation hint for the controller).
     private(set) var airLaunchKind: AirLaunchKind = .dropped
@@ -134,6 +145,16 @@ struct BehaviorFSM {
     }
 
     // MARK: pure helpers (testable without ticking)
+
+    /// REQ-BEH-11: movement multiplier for the Nth consecutive arrow press.
+    /// Each chained press triples the step (and arrow-walk speed); capped at 9×
+    /// so the pet never teleports. combo 1 → 1×, 2 → 3×, 3+ → 9×.
+    static func arrowStepMultiplier(combo: Int) -> CGFloat {
+        var m: CGFloat = 1
+        let exp = min(max(0, combo - 1), 2)   // 3^0, 3^1, 3^2 → capped at 9×
+        for _ in 0..<exp { m *= 3 }
+        return min(m, arrowComboMaxMultiplier)
+    }
 
     /// Wireframes §3 rest roll after each behavior ends:
     /// 88% idle, 7% cute, 4% wave, 1% review.
@@ -306,6 +327,7 @@ struct BehaviorFSM {
         behaviorTime = 0
         squash = 0
         arrowWalking = false
+        jumpCount = 1   // REQ-BEH-11: first jump of this airtime
         // Re-roll the idle-fidget timer so the next autonomous leap is a fresh
         // 30–90 s away, whichever trigger fired this one.
         dockJumpWait = Self.rollDockJumpWait(rng)
@@ -316,6 +338,19 @@ struct BehaviorFSM {
             cornerWait = BehaviorFSM.cornerHideAfter
             edgeWait = BehaviorFSM.edgeWaitAfter
         }
+        return true
+    }
+
+    /// REQ-BEH-11: double jump — ↑ pressed again while airborne adds one extra
+    /// upward impulse per airtime (max two jumps total). Horizontal velocity is
+    /// preserved; only the vertical launch is reset. Returns true when it fired.
+    @discardableResult
+    mutating func tryDoubleJump() -> Bool {
+        guard behavior == .airborne, jumpCount < 2, var body = airBody else { return false }
+        body.vy = BehaviorFSM.dockJumpLift
+        airBody = body
+        airLaunchKind = .dockJump   // play the jump pose on the second rise too
+        jumpCount += 1
         return true
     }
 
@@ -331,7 +366,19 @@ struct BehaviorFSM {
         default:
             return
         }
-        let step: CGFloat = 70
+        // REQ-BEH-11: chaining presses in the same direction within the combo
+        // window triples this press's movement (step AND arrow-walk speed); a
+        // pause, a direction change, or landing resets the chain.
+        if arrowComboTimer > 0, dir == arrowComboDir {
+            arrowCombo += 1
+        } else {
+            arrowCombo = 1
+        }
+        arrowComboDir = dir
+        arrowComboTimer = BehaviorFSM.arrowComboWindow
+        let mult = BehaviorFSM.arrowStepMultiplier(combo: arrowCombo)
+        arrowSpeedMult = mult
+        let step = BehaviorFSM.arrowBaseStep * mult
         let lo = bounds.minX + 20
         let hi = bounds.maxX - 20
         walkTarget = min(hi, max(lo, x + dir * step))
@@ -348,6 +395,8 @@ struct BehaviorFSM {
     /// REQ-BEH-10: arrow key released → stop an arrow-driven walk promptly so the
     /// pet doesn't glide on. No-op unless the current walk was arrow-driven.
     mutating func arrowStop() {
+        arrowCombo = 0
+        arrowComboTimer = 0
         guard arrowWalking, case .walk = behavior else { arrowWalking = false; return }
         walkTarget = x
         behavior = .idle
@@ -387,6 +436,11 @@ struct BehaviorFSM {
         let d = min(dt, 0.1)
         behaviorTime += d
         if petReadyIn > 0 { petReadyIn -= d }
+        // REQ-BEH-11: expire the arrow-combo chain when presses pause.
+        if arrowComboTimer > 0 {
+            arrowComboTimer = max(0, arrowComboTimer - d)
+            if arrowComboTimer == 0 { arrowCombo = 0 }
+        }
 
         // Focus suppression is authoritative, except during hidden/menu-bar
         // choreography (REQ-BEH-05: focus-guard hiding is instant).
@@ -530,6 +584,7 @@ struct BehaviorFSM {
             }
 
         case .settle:
+            jumpCount = 0   // REQ-BEH-11: airtime over — double jump available again
             squash = max(0, squash * (1 - d / BehaviorFSM.settleDuration))
             if behaviorTime >= BehaviorFSM.settleDuration {
                 squash = 0
@@ -650,7 +705,10 @@ struct BehaviorFSM {
 
     private mutating func stepTowardWalk(ctx: BehaviorFSMContext, d: CGFloat) {
         let dx = walkTarget - x
-        let stepDist = BehaviorFSM.walkSpeed * d
+        // REQ-BEH-11: arrow-driven walks use the combo-scaled speed so a bigger
+        // step is covered in the same time (each press moves 3× farther).
+        let speed = arrowWalking ? BehaviorFSM.walkSpeed * arrowSpeedMult : BehaviorFSM.walkSpeed
+        let stepDist = speed * d
         if abs(dx) <= stepDist {
             x = walkTarget
         } else {
