@@ -11,7 +11,9 @@ final class InteractionHandler: NSObject {
     private var dragStartMouse: NSPoint = .zero
     private var dragStartWindow: NSPoint = .zero
     private var lastDragSamples: [(t: CFTimeInterval, p: NSPoint)] = []
-    private var isDragging = false
+    private var pointerDown = false
+    private var didBeginDrag = false
+    private static let dragThreshold: CGFloat = 4
     private var petting = PettingDetector()
     private var pettingClockStart = CACurrentMediaTime()
     private var lastClickTime: CFTimeInterval = 0
@@ -41,42 +43,51 @@ final class InteractionHandler: NSObject {
     // MARK: mouse
 
     func mouseDown(with event: NSEvent) {
-        isDragging = true
+        pointerDown = true
+        didBeginDrag = false
         dragStartMouse = NSEvent.mouseLocation
         dragStartWindow = view?.window?.frame.origin ?? .zero
         lastDragSamples = [(event.timestamp, NSEvent.mouseLocation)]
-        onDragBegan?()
+        // Do NOT begin a drag yet — wait for real movement (dragThreshold) so a
+        // plain click stays a click. Grabbing on mouseDown put the pet into
+        // `.dragging`, which swallowed the click→wave reaction.
     }
 
     func mouseDragged(with event: NSEvent) {
-        guard isDragging else { return }
+        guard pointerDown else { return }
         let now = NSEvent.mouseLocation
         lastDragSamples.append((event.timestamp, now))
         if lastDragSamples.count > 8 { lastDragSamples.removeFirst() }
         let dx = now.x - dragStartMouse.x
         let dy = now.y - dragStartMouse.y
+        if !didBeginDrag {
+            guard hypot(dx, dy) >= Self.dragThreshold else { return }
+            didBeginDrag = true
+            onDragBegan?()
+        }
         onDragMoved?(NSPoint(x: dragStartWindow.x + dx, y: dragStartWindow.y + dy), now)
     }
 
     func mouseUp(with event: NSEvent) {
-        guard isDragging else { return }
-        isDragging = false
+        guard pointerDown else { return }
+        pointerDown = false
         lastDragSamples.append((event.timestamp, NSEvent.mouseLocation))
 
-        // Velocity from the last ~80 ms of samples (throw detection).
-        let end = lastDragSamples.last!
-        var vx: CGFloat = 0
-        var vy: CGFloat = 0
-        let graceStart = end.t - 0.08
-        if let start = lastDragSamples.last(where: { $0.t >= graceStart }) ?? lastDragSamples.first,
-           end.t > start.t {
-            vx = (end.p.x - start.p.x) / CGFloat(end.t - start.t)
-            vy = (end.p.y - start.p.y) / CGFloat(end.t - start.t)
-        }
-
-        let totalMove = hypot(end.p.x - dragStartMouse.x, end.p.y - dragStartMouse.y)
-        if totalMove < 4 {
-            // Treated as a click (or double-click).
+        if didBeginDrag {
+            // A real drag happened → release with throw velocity (last ~80 ms).
+            let end = lastDragSamples.last!
+            var vx: CGFloat = 0
+            var vy: CGFloat = 0
+            let graceStart = end.t - 0.08
+            if let start = lastDragSamples.last(where: { $0.t >= graceStart }) ?? lastDragSamples.first,
+               end.t > start.t {
+                vx = (end.p.x - start.p.x) / CGFloat(end.t - start.t)
+                vy = (end.p.y - start.p.y) / CGFloat(end.t - start.t)
+            }
+            onDragEnded?(vx, vy)
+        } else {
+            // No movement past the threshold → a click (or double-click). No drag
+            // was begun, so the pet is still grounded and the reaction plays.
             let now = CACurrentMediaTime()
             if now - lastClickTime < 0.35 {
                 onDoubleClick?()
@@ -84,9 +95,6 @@ final class InteractionHandler: NSObject {
                 onClick?()
             }
             lastClickTime = now
-            onDragEnded?(0, 0)   // settle immediately
-        } else {
-            onDragEnded?(vx, vy)
         }
         petting.reset()
     }

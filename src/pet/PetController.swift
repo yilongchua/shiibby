@@ -333,7 +333,8 @@ final class PetController {
 
         interaction.onClick = { [weak self] in
             guard let self else { return }
-            self.focusGuard.noteLocalKey()
+            // A mouse click is NOT typing — must not feed the focus-guard hide
+            // signal, which made the pet vanish for ~3 s on every click.
             self.wellness?.noteActivity()
             _ = self.fsm.handleClick()
         }
