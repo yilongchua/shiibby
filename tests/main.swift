@@ -35,6 +35,7 @@ allOk = report("Platform physics (icon perching)", runPlatformPhysicsTests()) &&
 allOk = report("Platform FSM (stand / drop / stroll)", runPlatformFSMTests()) && allOk
 allOk = report("Desktop icons (AX position source)", runDesktopIconTests()) && allOk
 allOk = report("Dock floor (true-floor model)", runDockFloorTests()) && allOk
+allOk = report("Keep awake (built-in caffeinate)", runKeepAwakeTests()) && allOk
 
 print("")
 if allOk {

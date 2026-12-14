@@ -35,6 +35,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // geometry; without the grant it degrades to floor-only (never floats).
     private let dockPanel = DockPanelCache()
 
+    // REQ-BEH-12: built-in caffeinate — native IOKit equivalent of
+    // `caffeinate -i -d`. Default off; toggle in Settings ▸ Behavior.
+    private let keepAwake = KeepAwakeManager()
+
     // MARK: - lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -84,6 +88,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         petController.dockPanelProvider = { [weak self] in
             self?.dockPanel.frameGlobalCocoa()
         }
+        // REQ-BEH-12: apply the persisted keep-awake toggle at launch.
+        keepAwake.setActive(settings.behavior.keepAwakeEnabled)
         petController.start()
 
         // Wellness nudges.
@@ -337,6 +343,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         meetingDetector.stop()
         desktopIcons.stop()
         dockPanel.stop()
+        keepAwake.setActive(false)
         petController?.stop()
         if let m = globalKeyMonitor { NSEvent.removeMonitor(m) }
         if let m = localKeyMonitor { NSEvent.removeMonitor(m) }
@@ -405,6 +412,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // REQ-BEH-09: start/stop the desktop-icon AX poll with the toggle so
             // disabling perching also stops reading Finder (no idle AX traffic).
             if merged.behavior.iconPerching { self.desktopIcons.start() } else { self.desktopIcons.stop() }
+            // REQ-BEH-12: keep-awake follows the toggle on every save.
+            self.keepAwake.setActive(merged.behavior.keepAwakeEnabled)
             self.chatRegistry?.updateSettings(merged.chat)
             self.chatUI?.updateSettings(merged.chat)
             if merged.chat.enabled {
