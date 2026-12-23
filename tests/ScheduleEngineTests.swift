@@ -353,7 +353,10 @@ public func runScheduleEngineTests() -> [String] {
 
         fx.clock.now = ref.addingTimeInterval(15 + 6)   // deferral elapsed 6 s ≥ maxDefer 5
         fx.engine.recheckDeferred()
-        engExpect(fx.executor.closeCalls.count == 1, "cap reached → close proceeds", &failures)
+        engExpect(fx.executor.closeCalls.isEmpty, "cap reached → warned before closing", &failures)
+        fx.clock.now += ScheduleEngine.closeWarningSeconds
+        fx.engine.recheckDeferred()
+        engExpect(fx.executor.closeCalls.count == 1, "warning over → close proceeds", &failures)
         engExpect(fx.audit.last(0).contains { $0.reason == "typing-cap-reached" },
                   "audit notes typing-cap-reached", &failures)
     }
@@ -698,6 +701,183 @@ public func runScheduleEngineTests() -> [String] {
         engExpect(fx.store.lastRunDay(ruleId: rule.id) != nil, "late 'closed' result consumes the day", &failures)
         engExpect(fx.engine.undo.activeEntries().count == 1, "undo offered once closed", &failures)
         fx.engine.stop()
+    }
+
+    // MARK: F2 — switching a rule on, or editing it, after today's time
+
+    /// The fixture's store starts from explicit settings; these tests need the
+    /// store to see the fake clock, and to survive an app restart.
+    func makeArmingEngine(_ fx: EngFixture, store: RuleStore) -> ScheduleEngine {
+        ScheduleEngine(store: store, catalog: fx.catalog, executor: fx.executor,
+                       chrome: fx.chrome, audit: fx.audit, clock: fx.clock)
+    }
+    func reasons(_ fx: EngFixture) -> [String] { fx.audit.last(0).map(\.reason) }
+
+    // 27. Enabled 5 min late, or 3 h late: silent today (also after a restart),
+    //     day not consumed, fires tomorrow.
+    for late in [5.0 * 60, 3.0 * 3600] as [TimeInterval] {
+        let rule = engMakeRule(bundleId: "com.test.arm", action: "close", enabled: false)
+        let fx = engMakeFixture(rules: [rule], installed: [("Arm", "com.test.arm")],
+                                start: ref.addingTimeInterval(late), running: ["com.test.arm"])
+        let store = RuleStore(settings: fx.store.settings, url: fx.store.url, now: { fx.clock.now })
+        // The way the settings window saves it.
+        var edited = store.settings
+        edited.rules[0].enabled = true
+        try? store.replace(Settings.mergedForSave(edited, engineState: store.settings))
+        let engine = makeArmingEngine(fx, store: store)
+        engine.tick()
+        fx.clock.now += 60
+        engine.tick()
+        let restarted = makeArmingEngine(fx, store: RuleStore(url: store.url, now: { fx.clock.now }))
+        restarted.tick()
+        engExpect(fx.executor.closeCalls.isEmpty, "enabled \(Int(late)) s late → doesn't fire today", &failures)
+        engExpect(!reasons(fx).contains("missed-during-sleep") && !reasons(fx).contains("ran-late"),
+                  "enabled \(Int(late)) s late → neither missed nor late", &failures)
+        engExpect(reasons(fx).contains("waiting-next-occurrence"), "waiting is explained in the log", &failures)
+        engExpect(restarted.store.lastRunDay(ruleId: rule.id) == nil, "day not consumed", &failures)
+        fx.clock.now = ref.addingTimeInterval(86400 + 15)
+        restarted.tick()
+        engExpect(fx.executor.closeCalls.count == 1, "fires at the next occurrence", &failures)
+    }
+
+    // 28. Time or days edited so today's slot is already past → waits; moved
+    //     to later today → fires then. Unrelated saves don't re-arm.
+    do {
+        let rule = engMakeRule(bundleId: "com.test.edit", action: "close", time: "12:00")
+        let fx = engMakeFixture(rules: [rule], installed: [("Edit", "com.test.edit")],
+                                start: ref.addingTimeInterval(5 * 60), running: ["com.test.edit"])
+        let store = RuleStore(settings: fx.store.settings, url: fx.store.url, now: { fx.clock.now })
+        let engine = makeArmingEngine(fx, store: store)
+        var edited = rule
+        edited.time = "09:00"
+        try? store.update(edited)
+        engine.tick()
+        engExpect(fx.executor.closeCalls.isEmpty, "time moved into the past → waits", &failures)
+        edited.time = "09:10"
+        try? store.update(edited)
+        fx.clock.now = ref.addingTimeInterval(10 * 60 + 15)
+        engine.tick()
+        engExpect(fx.executor.closeCalls.count == 1, "time moved to later today → fires then", &failures)
+
+        let other = engMakeRule(bundleId: "com.test.edit", action: "close",
+                                days: [refWeekday % 7 + 1], time: "09:00")
+        try? store.add(other)
+        var today = other
+        today.days = [refWeekday]
+        try? store.update(today)
+        engine.tick()
+        engExpect(fx.executor.closeCalls.count == 1, "days edited to include today → waits", &failures)
+
+        let armed = store.armedAt(ruleId: today.id)
+        fx.clock.now += 120
+        try? store.setSchedulePaused(false)
+        engExpect(armed != nil && store.armedAt(ruleId: today.id) == armed, "unrelated save doesn't re-arm", &failures)
+    }
+
+    // 29. Genuine catch-up still works for a rule enabled earlier: across a
+    //     restart, within the window → late; beyond → missed.
+    for (minutes, runs) in [(5.0, true), (30.0, false)] {
+        let rule = engMakeRule(bundleId: "com.test.wake", action: "close", enabled: false)
+        let fx = engMakeFixture(rules: [rule], installed: [("Wake", "com.test.wake")],
+                                start: ref.addingTimeInterval(-3600), running: ["com.test.wake"])
+        try? RuleStore(settings: fx.store.settings, url: fx.store.url, now: { fx.clock.now })
+            .setEnabled(true, for: rule.id)
+        fx.clock.now = ref.addingTimeInterval(minutes * 60)
+        makeArmingEngine(fx, store: RuleStore(url: fx.store.url, now: { fx.clock.now })).tick()
+        engExpect(fx.executor.closeCalls.count == (runs ? 1 : 0), "restart \(minutes) min late: runs=\(runs)", &failures)
+        engExpect(reasons(fx).contains(runs ? "ran-late" : "missed-during-sleep"),
+                  "restart \(minutes) min late is audited", &failures)
+    }
+
+    // 30. Enabled while the clock was wrongly in the future: not silenced
+    //     until that date.
+    do {
+        let rule = engMakeRule(bundleId: "com.test.clock", action: "close", enabled: false)
+        let fx = engMakeFixture(rules: [rule], installed: [("Clock", "com.test.clock")],
+                                start: ref.addingTimeInterval(400 * 86400), running: ["com.test.clock"])
+        let store = RuleStore(settings: fx.store.settings, url: fx.store.url, now: { fx.clock.now })
+        try? store.setEnabled(true, for: rule.id)
+        let engine = makeArmingEngine(fx, store: store)
+        fx.clock.now = ref.addingTimeInterval(60)
+        engine.tick()
+        engExpect(fx.executor.closeCalls.isEmpty, "clock moved back → waits today", &failures)
+        fx.clock.now = ref.addingTimeInterval(86400 + 15)
+        engine.tick()
+        engExpect(fx.executor.closeCalls.count == 1, "clock moved back → fires the next day", &failures)
+    }
+
+    // 31. A held rule moved to later today is neither missed nor closed early.
+    do {
+        let rule = engMakeRule(bundleId: "com.test.heldedit", action: "close")
+        let fx = engMakeFixture(rules: [rule], installed: [("Held", "com.test.heldedit")],
+                                start: ref.addingTimeInterval(15), running: ["com.test.heldedit"])
+        fx.engine.typingProvider = { true }
+        fx.engine.tick()
+        var later = rule
+        later.time = "11:00"
+        try? fx.store.replace({ var s = fx.store.settings; s.rules = [later]; return s }())
+        // The fixture's store uses the real clock; pin the edit to the fake one.
+        fx.store.rearm(ruleId: rule.id, at: fx.clock.now)
+        fx.engine.recheckDeferred()
+        fx.engine.typingProvider = { false }
+        fx.clock.now = ref.addingTimeInterval(2 * 3600 + 15)
+        fx.engine.tick()
+        engExpect(fx.executor.closeCalls.count == 1 && !reasons(fx).contains("missed-during-sleep"),
+                  "held rule moved later fires at its new time", &failures)
+    }
+
+    // MARK: F10 — warning before closing at the typing cap
+
+    func makeCapped() -> (EngFixture, Rule, () -> [[String]]) {
+        let rule = engMakeRule(bundleId: "com.test.warn", action: "close", maxDefer: 4)
+        let fx = engMakeFixture(rules: [rule], installed: [("Warn", "com.test.warn")],
+                                start: ref.addingTimeInterval(15), running: ["com.test.warn"])
+        var shown: [[String]] = []
+        fx.engine.onCloseWarningsChange = { shown.append($0.map(\.bundleId)) }
+        fx.engine.typingProvider = { true }
+        fx.engine.tick()
+        fx.clock.now += 4
+        fx.engine.recheckDeferred()
+        return (fx, rule, { shown })
+    }
+
+    // 32. Shown at the cap, full 10 s even if typing stops, then taken down.
+    do {
+        let (fx, _, shown) = makeCapped()
+        engExpect(shown() == [["com.test.warn"]], "warning shown at the cap, got \(shown())", &failures)
+        engExpect(reasons(fx).contains("close-warning"), "warning audited", &failures)
+        fx.engine.typingProvider = { false }
+        for _ in 0..<4 { fx.clock.now += 2; fx.engine.recheckDeferred() }
+        engExpect(fx.executor.closeCalls.isEmpty, "no close within the 10 s", &failures)
+        fx.clock.now += 2
+        fx.engine.recheckDeferred()
+        engExpect(fx.executor.closeCalls.count == 1, "closes once the warning is over", &failures)
+        engExpect(shown().last == [], "warning taken down", &failures)
+    }
+
+    // 33. Switching the rule off, pausing, or a meeting calls it off; a pause
+    //     doesn't let the old warning count later.
+    do {
+        let (fx, rule, shown) = makeCapped()
+        try? fx.store.setEnabled(false, for: rule.id)
+        fx.clock.now += 12
+        fx.engine.recheckDeferred()
+        engExpect(fx.executor.closeCalls.isEmpty && shown().last == [], "rule switched off → no close", &failures)
+
+        let (fy, _, shownY) = makeCapped()
+        fy.engine.setPaused(true)
+        engExpect(shownY().last == [], "pause takes the warning down", &failures)
+        fy.clock.now += 60
+        fy.engine.tick()
+        fy.engine.setPaused(false)
+        fy.engine.tick()
+        engExpect(fy.executor.closeCalls.isEmpty, "after a pause the user is warned again first", &failures)
+
+        let (fz, _, shownZ) = makeCapped()
+        fz.engine.meetingActiveProvider = { true }
+        fz.clock.now += 12
+        fz.engine.recheckDeferred()
+        engExpect(fz.executor.closeCalls.isEmpty && shownZ().last == [], "meeting starts → held, warning down", &failures)
     }
 
     EngTempRegistry.cleanup()

@@ -116,8 +116,40 @@ final class RuleStore {
     /// still applies until quit (switching a rule off must work on a full disk).
     private func mutate(_ change: (inout Settings) -> Void) throws {
         if case .newerSchema(let version) = loadOutcome { throw StoreError.newerSchema(version) }
+        let before = settings.rules
         change(&settings)
+        armChangedRules(comparedTo: before)
         try save()
+    }
+
+    // MARK: arming (REQ-SCH-17)
+
+    private let isoTime = ISO8601DateFormatter()
+
+    /// A rule that was just switched on, or edited while on, starts counting
+    /// now, so a fire time already behind us can't trigger it.
+    private func armChangedRules(comparedTo before: [Rule]) {
+        let old = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for rule in settings.rules where rule.enabled {
+            if let was = old[rule.id], was.enabled, was.time == rule.time,
+               Set(was.days) == Set(rule.days), was.action == rule.action,
+               was.bundleId == rule.bundleId, was.scope == rule.scope { continue }
+            settings.ruleArmedAt[rule.id.uuidString] = isoTime.string(from: now())
+        }
+        let ids = Set(settings.rules.map(\.id.uuidString))
+        settings.ruleArmedAt = settings.ruleArmedAt.filter { ids.contains($0.key) }
+    }
+
+    /// When the rule was last switched on or edited; nil if long ago.
+    func armedAt(ruleId: UUID) -> Date? {
+        settings.ruleArmedAt[ruleId.uuidString].flatMap(isoTime.date(from:))
+    }
+
+    /// The recorded moment is in the future: the clock was moved back since.
+    /// Count from now instead, or the rule would stay silent until then.
+    func rearm(ruleId: UUID, at date: Date) {
+        settings.ruleArmedAt[ruleId.uuidString] = isoTime.string(from: date)
+        try? save()
     }
 
     // MARK: loading

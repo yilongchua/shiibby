@@ -55,6 +55,13 @@ final class ScheduleEngine {
     /// after this many retries (each attempt re-sends the quit request).
     static let blockedRetryInterval: TimeInterval = 300
     static let maxBlockedRetries = 3
+    /// How long the user is warned before a close they are typing through.
+    static let closeWarningSeconds: TimeInterval = 10
+
+    /// Rules whose close warning should be on screen right now (REQ-SCH-07).
+    /// Called only when the set changes; empty = take the warning down.
+    var onCloseWarningsChange: (([Rule]) -> Void)?
+    private var shownWarnings: Set<UUID> = []
 
     /// A rule that reached its fire time today but is being held.
     private struct Deferral {
@@ -64,6 +71,7 @@ final class ScheduleEngine {
         var typingSince: Date?      // typing cap counts typing time only
         var retryAt: Date?          // save-dialog backoff
         var blockedAttempts = 0
+        var closesAt: Date?         // close warning on screen until then
     }
     private var deferrals: [UUID: Deferral] = [:]
     /// Rules whose action is still running (a close waiting out its grace
@@ -72,6 +80,8 @@ final class ScheduleEngine {
     /// ruleIds paused because their target app is missing (REQ-SCH-14);
     /// auto-resume when the app reappears. NOT consumed for the day.
     private var pausedMissingApp: Set<UUID> = []
+    /// Fire time already audited as "waiting-next-occurrence", per rule.
+    private var notedWaiting: [UUID: Date] = [:]
     private var tickCount = 0
 
     private let calendar = Calendar.current
@@ -163,6 +173,7 @@ final class ScheduleEngine {
                      reason: paused ? "paused" : "resumed",
                      action: paused ? "schedule paused by user" : "schedule resumed by user",
                      at: clock.now)
+        publishWarnings()
     }
 
     // MARK: ticking
@@ -216,6 +227,7 @@ final class ScheduleEngine {
     }
 
     private func updateRecheckTimer() {
+        publishWarnings()
         if deferrals.isEmpty {
             recheckTimer?.invalidate(); recheckTimer = nil
         } else if recheckTimer == nil {
@@ -225,6 +237,14 @@ final class ScheduleEngine {
             RunLoop.main.add(t, forMode: .common)
             recheckTimer = t
         }
+    }
+
+    private func publishWarnings() {
+        let active = isPaused ? [] : store.rules.filter { deferrals[$0.id]?.closesAt != nil }
+        let ids = Set(active.map(\.id))
+        guard ids != shownWarnings else { return }
+        shownWarnings = ids
+        onCloseWarningsChange?(active)
     }
 
     // MARK: per-rule evaluation
@@ -250,7 +270,29 @@ final class ScheduleEngine {
         // Idempotence: at most one run per rule per local day (REQ-SCH-01).
         guard store.lastRunDay(ruleId: rule.id) != dayKey else { return }
         guard let fireDate = fireDateToday(rule: rule, now: now) else { return }
-        guard now >= fireDate else { return }
+        guard now >= fireDate else {
+            deferrals.removeValue(forKey: rule.id)   // moved later while held
+            return
+        }
+        // Switched on or edited after today's time: wait for the next
+        // occurrence. Neither late nor missed, and the day isn't consumed.
+        if var armed = store.armedAt(ruleId: rule.id) {
+            if armed > now {
+                store.rearm(ruleId: rule.id, at: now)
+                armed = now
+            }
+            if fireDate <= armed {
+                deferrals.removeValue(forKey: rule.id)
+                if notedWaiting[rule.id] != fireDate {
+                    notedWaiting[rule.id] = fireDate
+                    audit.append(rail: "engine", outcome: "skip", reason: "waiting-next-occurrence",
+                                 action: "switched on or edited after today's \(rule.time); "
+                                    + "starts from the next occurrence",
+                                 rule: rule, at: now)
+                }
+                return
+            }
+        }
 
         // Missed-run policy: within catch-up → run late; beyond → skip.
         // A rule we are actively holding (meeting / typing / save dialog)
@@ -284,6 +326,31 @@ final class ScheduleEngine {
 
         switch evaluation.verdict {
         case .execute:
+            // Typing cap reached: warn first, then close. The hold is checked
+            // by the recheck timer, so nothing blocks meanwhile.
+            let capReached = evaluation.decisions.contains { $0.reason == "typing-cap-reached" }
+            // A warning interrupted by sleep or a pause no longer counts.
+            let warnedUntil = held.flatMap {
+                now.timeIntervalSince($0.lastSeen) <= Self.closeWarningSeconds ? $0.closesAt : nil
+            }
+            if let closesAt = warnedUntil, now < closesAt {
+                deferrals[rule.id]?.lastSeen = now
+                return
+            }
+            if warnedUntil == nil && capReached {
+                var next = held ?? Deferral(day: dayKey, reason: "close-warning", lastSeen: now)
+                next.reason = "close-warning"
+                next.lastSeen = now
+                next.typingSince = next.typingSince ?? now
+                next.closesAt = now.addingTimeInterval(Self.closeWarningSeconds)
+                deferrals[rule.id] = next
+                auditDecisions(evaluation, rule: rule, now: now)
+                audit.append(rail: "engine", outcome: "defer", reason: "close-warning",
+                             action: "warned: closing \(rule.displayName) in \(Int(Self.closeWarningSeconds)) s",
+                             rule: rule, at: now)
+                return
+            }
+            deferrals[rule.id]?.closesAt = nil
             auditDecisions(evaluation, rule: rule, now: now)
             if held == nil && elapsed > Self.tickInterval {
                 audit.append(rail: "engine", outcome: "pass", reason: "ran-late",
@@ -320,6 +387,7 @@ final class ScheduleEngine {
             next.reason = reason
             next.lastSeen = now
             next.retryAt = nil
+            next.closesAt = nil
             next.typingSince = reason == "user-typing" ? (next.typingSince ?? now) : nil
             deferrals[rule.id] = next
 

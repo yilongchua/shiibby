@@ -163,6 +163,7 @@ enum SettingsFile {
             if damaged.contains("catchUpMinutes") { s.catchUpMinutes = good.catchUpMinutes }
             if damaged.contains("schedulePaused") { s.schedulePaused = good.schedulePaused }
             if damaged.contains("ruleLastRunDay") { s.ruleLastRunDay = good.ruleLastRunDay }
+            if damaged.contains("ruleArmedAt") { s.ruleArmedAt = good.ruleArmedAt }
             if damaged.contains("chat") { s.chat = good.chat }
             if damaged.contains("behavior") { s.behavior = good.behavior }
         } else if damaged.contains("protectedBundleIds") || damaged.contains("schedulePaused") {

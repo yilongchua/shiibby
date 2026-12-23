@@ -289,6 +289,10 @@ struct Settings: Codable, Equatable {
     var schedulePaused: Bool = false
     /// Idempotence memory: rule id (uuid string) → last fire day "yyyy-MM-dd" (rail: one run per rule per day).
     var ruleLastRunDay: [String: String] = [:]
+    /// Rule id → when it was last switched on or edited (ISO 8601). Fire times
+    /// up to that moment don't count: the rule waits for its next occurrence.
+    /// Persisted so a restart can still tell that apart from a missed run.
+    var ruleArmedAt: [String: String] = [:]
     var chat: ChatSettings = ChatSettings()
     var behavior: BehaviorSettings = BehaviorSettings()
 
@@ -362,7 +366,7 @@ struct Settings: Codable, Equatable {
     /// User-owned fields — `rules` (including the per-rule `enabled` checkbox),
     /// `chat`, `behavior`, `catchUpMinutes`, `protectedBundleIds` — come from
     /// `updated`, because the settings UI is where they are edited. State the
-    /// engine mutates at runtime (`ruleLastRunDay` via `markFired`,
+    /// engine mutates at runtime (`ruleLastRunDay` via `markFired`, `ruleArmedAt`,
     /// `schedulePaused` via `setPaused`) comes from `store`, so a stale UI
     /// snapshot can never clobber what the engine wrote since the window
     /// opened (REQ-SCH-15). Exception: `schedulePaused` is also a settings
@@ -373,6 +377,7 @@ struct Settings: Codable, Equatable {
                               pausedBaseline: Bool? = nil) -> Settings {
         var merged = updated
         merged.ruleLastRunDay = store.ruleLastRunDay
+        merged.ruleArmedAt = store.ruleArmedAt
         let userFlippedPause = pausedBaseline.map { $0 != updated.schedulePaused } ?? false
         merged.schedulePaused = userFlippedPause ? updated.schedulePaused : store.schedulePaused
         return merged
@@ -390,7 +395,7 @@ struct Settings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case schemaVersion, rules, protectedBundleIds, catchUpMinutes
-        case schedulePaused, ruleLastRunDay, chat, behavior
+        case schedulePaused, ruleLastRunDay, ruleArmedAt, chat, behavior
     }
 
     init(from decoder: Decoder) throws {
@@ -419,6 +424,7 @@ struct Settings: Codable, Equatable {
         catchUpMinutes = read(.catchUpMinutes, or: 10)
         schedulePaused = read(.schedulePaused, or: false)
         ruleLastRunDay = read(.ruleLastRunDay, or: [:])
+        ruleArmedAt = read(.ruleArmedAt, or: [:])
         chat = read(.chat, or: ChatSettings())
         behavior = read(.behavior, or: BehaviorSettings())
     }
@@ -431,6 +437,7 @@ struct Settings: Codable, Equatable {
         try c.encode(catchUpMinutes, forKey: .catchUpMinutes)
         try c.encode(schedulePaused, forKey: .schedulePaused)
         try c.encode(ruleLastRunDay, forKey: .ruleLastRunDay)
+        try c.encode(ruleArmedAt, forKey: .ruleArmedAt)
         try c.encode(chat, forKey: .chat)
         try c.encode(behavior, forKey: .behavior)
     }

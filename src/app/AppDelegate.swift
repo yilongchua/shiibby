@@ -228,6 +228,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Rail 6: any executed close pops the 60 s floating undo panel.
         engine.undo.onOffer = { [weak self] _ in self?.showUndoPanel() }
+        // Rail 4: warn before closing an app the user is still typing in.
+        engine.onCloseWarningsChange = { [weak self] rules in
+            guard let self else { return }
+            guard !rules.isEmpty else { return self.bubbles.dismissUrgent() }
+            let names = rules.map(\.displayName).joined(separator: ", ")
+            let seconds = Int(ScheduleEngine.closeWarningSeconds)
+            // The engine takes it down; the extra time only covers its 2 s recheck.
+            self.bubbles.showUrgent("⏰ Closing \(names) in \(seconds) seconds. Save your work!",
+                                    duration: ScheduleEngine.closeWarningSeconds + 5)
+        }
         scheduleEngine = engine
 
         // Menu-bar "Focus session" submenu: upcoming fire times.
