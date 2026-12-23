@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 // MeetingState (60 s debounce), WellnessNudger gating, and Settings persistence tests.
@@ -57,6 +58,61 @@ func runMeetingStateTests() -> [String] {
     state.endMeeting()
     expect(transitions == [true, false, true, false],
            "onChange sequence exact (\(transitions.count) entries)", &f)
+
+    // 7. F4: a manual meeting has no debounce; only the user ends it, at once.
+    state.setManual(true)
+    clock += 5 * 3600
+    state.noteNoSignal()
+    expect(state.isActive && !state.willEndBy(clock), "manual meeting outlives the debounce", &f)
+    state.setManual(false)
+    expect(!state.isActive && !state.isManual, "manual off ends it immediately", &f)
+
+    // 7b. Switched on and off within a minute, with no detector signal.
+    state.setManual(true)
+    clock += 5
+    state.setManual(false)
+    expect(!state.isActive, "manual off within 60 s ends it too", &f)
+
+    // 7c. The real end timer: a detected meeting's countdown must not end a
+    //     manual one that started meanwhile.
+    var end = 0
+    state.endCheckProvider = { end += 1 }
+    state.noteActiveSignal()
+    expect(end == 1, "detected meeting schedules its end", &f)
+    state.setManual(true)
+    clock += 120
+    state.noteActiveSignal()
+    expect(end == 1 && state.isManual, "no end is scheduled while manual", &f)
+    state.setManual(false)
+    expect(end == 2 && state.isActive, "manual off with a fresh signal resumes the countdown", &f)
+
+    // 8. Right-click menu: one checkable item that flips the manual meeting.
+    let menu = PetContextMenu()
+    var manual = false
+    menu.isManualMeeting = { manual }
+    menu.onSetManualMeeting = { manual = $0 }
+    for expected in [true, false] {
+        let built = menu.makeMenu()
+        expect(built.items.count == 1 && (built.items[0].state == .on) == manual, "tick shows the current state", &f)
+        // Straight to the target: menu dispatch needs a running NSApplication.
+        if let item = built.items.first, let action = item.action { _ = item.target?.perform(action) }
+        expect(manual == expected, "choosing it sets manual to \(expected)", &f)
+    }
+
+    // 9. F3: protection is on, off or missing permission — never a false "on".
+    for (enabled, permitted, patterns, want) in [
+        (true, true, ["Huddle"], MeetingProtection.on),
+        (true, false, ["Huddle"], .missingPermission),
+        (false, true, ["Huddle"], .off),
+        (false, false, ["Huddle"], .off),
+        (true, true, [], .off),
+    ] {
+        let detector = MeetingDetector(hasScreenRecording: { permitted })
+        detector.configure(targetBundleIds: [], patterns: patterns)
+        detector.setEnabled(enabled)
+        expect(detector.protection == want, "enabled=\(enabled) permitted=\(permitted) → \(want)", &f)
+        detector.stop()
+    }
 
     return f
 }

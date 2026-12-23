@@ -1,5 +1,13 @@
 import AppKit
 
+/// Whether automatic meeting protection can work right now (REQ-MTG-04).
+enum MeetingProtection: Equatable {
+    case on
+    case off
+    /// macOS hides other apps' window titles without Screen Recording.
+    case missingPermission
+}
+
 /// Meeting detection (REQ-MTG-01/02, wireframes §9): polls the window list
 /// for titles matching the configured patterns (default "Huddle", "Calling")
 /// belonging to target apps (default Slack), plus an optional camera/mic
@@ -26,6 +34,22 @@ final class MeetingDetector {
     private(set) var isNoOp = false
 
     private var noOpLogged = false
+
+    /// Checks Screen Recording without ever prompting. Injectable for tests.
+    private let hasScreenRecording: () -> Bool
+
+    init(hasScreenRecording: @escaping () -> Bool = { CGPreflightScreenCaptureAccess() }) {
+        self.hasScreenRecording = hasScreenRecording
+    }
+
+    var protection: MeetingProtection {
+        guard isRunning, !patterns.isEmpty else { return .off }
+        return hasScreenRecording() ? .on : .missingPermission
+    }
+
+    /// System Settings ▸ Privacy & Security ▸ Screen Recording.
+    static let permissionSettingsURL =
+        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
 
     func configure(targetBundleIds: [String], patterns: [String], pollInterval: CFTimeInterval = 5) {
         self.targetBundleIds = Set(targetBundleIds)

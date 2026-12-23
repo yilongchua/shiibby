@@ -49,6 +49,12 @@ final class PetController {
     /// Meeting state feeds suppression + choreography triggers.
     weak var meetingState: MeetingState?
 
+    /// Right-click menu on the pet (REQ-BEH-07).
+    var contextMenuProvider: (() -> NSMenu?)? {
+        get { view.contextMenuProvider }
+        set { view.contextMenuProvider = newValue }
+    }
+
     /// Chat streaming → thinking pose override (wireframes §10). Only
     /// overrides rest-like states; choreography always wins.
     private var chatThinking = false
@@ -432,7 +438,12 @@ final class PetController {
     /// announcement is delayed until the pet has actually landed so the
     /// bubble anchor (the visible panel) exists.
     func handleMeetingEnd() {
-        manualShow()
+        // Already back on screen (the user chose Show during the meeting):
+        // no second entrance.
+        switch fsm.behavior {
+        case .hidden, .menuBarRun, .menuBarRise: manualShow()
+        default: break
+        }
         bubbles.suppressMeeting = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { [weak self] in
             guard let self else { return }

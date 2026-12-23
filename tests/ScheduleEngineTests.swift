@@ -880,6 +880,24 @@ public func runScheduleEngineTests() -> [String] {
         engExpect(fz.executor.closeCalls.isEmpty && shownZ().last == [], "meeting starts → held, warning down", &failures)
     }
 
+    // 34. F3: when the meeting guard passes only because meetings can't be
+    //     detected, the log says so; guard-off rules and real passes don't.
+    for (protection, guarded, want) in [
+        (MeetingProtection.missingPermission, true, "meeting-detection-no-permission"),
+        (.off, true, "meeting-detection-off"),
+        (.on, true, ""), (.missingPermission, false, ""),
+    ] {
+        let rule = engMakeRule(bundleId: "com.test.guard", action: "close", meetingGuard: guarded)
+        let fx = engMakeFixture(rules: [rule], installed: [("Guard", "com.test.guard")],
+                                start: ref.addingTimeInterval(15), running: ["com.test.guard"])
+        fx.engine.meetingProtectionProvider = { protection }
+        fx.engine.tick()
+        let entry = fx.audit.last(0).first { $0.rail == "meeting" }
+        engExpect(entry?.outcome == "pass" && entry?.reason == want,
+                  "\(protection), guard \(guarded) → \"\(want)\", got \(String(describing: entry?.reason))", &failures)
+        engExpect(fx.executor.closeCalls.count == 1, "unavailable detection passes, not blocks", &failures)
+    }
+
     EngTempRegistry.cleanup()
     return failures
 }

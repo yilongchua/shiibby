@@ -25,6 +25,10 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     /// Provided by AppDelegate: upcoming fire times for the Focus submenu.
     var upcomingProvider: (() -> [(label: String, when: Date)]) = { [] }
     var isPausedProvider: (() -> Bool) = { false }
+    /// A manual meeting hides the pet and its menu, so it can be ended here too
+    /// (inside the submenu: the top level stays at four items).
+    var isManualMeetingProvider: (() -> Bool) = { false }
+    var onEndManualMeeting: (() -> Void)?
     /// Hide/Show label + action state.
     var isPetHiddenProvider: (() -> Bool) = { false }
 
@@ -73,6 +77,11 @@ final class StatusBarController: NSObject, NSMenuDelegate {
             action: #selector(togglePause), keyEquivalent: "")
         pauseItem.target = self
         focusSubmenu.addItem(pauseItem)
+        if isManualMeetingProvider() {
+            let endMeeting = NSMenuItem(title: "End meeting", action: #selector(endManualMeeting), keyEquivalent: "")
+            endMeeting.target = self
+            focusSubmenu.addItem(endMeeting)
+        }
         let schedSettings = NSMenuItem(title: "Schedule settings…", action: #selector(openScheduleSettings), keyEquivalent: "")
         schedSettings.target = self
         focusSubmenu.addItem(schedSettings)
@@ -99,6 +108,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     @objc private func togglePause() { onScheduleTogglePause?() }
+    @objc private func endManualMeeting() { onEndManualMeeting?() }
     @objc private func openScheduleSettings() { onScheduleOpenSettings?() }
     @objc private func openSettings() { onSettings?() }
     @objc private func hideToggle() { onHideToggle?() }

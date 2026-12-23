@@ -27,6 +27,13 @@ final class PetView: NSView {
         return dogRect.contains(local) ? self : nil
     }
 
+    /// Right-click (or control-click) menu, built fresh each time.
+    var contextMenuProvider: (() -> NSMenu?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        contextMenuProvider?()
+    }
+
     // MARK: event forwarding
 
     override func mouseDown(with event: NSEvent) {

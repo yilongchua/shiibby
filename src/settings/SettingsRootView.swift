@@ -15,6 +15,10 @@ struct SettingsRootView: View {
     var noticesProvider: () -> [StoreNotice] = { [] }
     /// Settings from a newer shiibby can be looked at but not saved.
     var isReadOnly = false
+    /// Live state (not the unsaved toggle), so it never claims protection
+    /// that isn't there (REQ-MTG-04).
+    var meetingProtectionProvider: () -> MeetingProtection = { .off }
+    @State private var meetingProtection = MeetingProtection.off
     @State private var notices: [StoreNotice] = []
     @State private var saveError: String?
     @State private var tab: Tab = .behavior
@@ -40,6 +44,7 @@ struct SettingsRootView: View {
 
     private func refreshStatus() {
         notices = noticesProvider()
+        meetingProtection = meetingProtectionProvider()
     }
 
     private func noticeRow(_ notice: StoreNotice) -> some View {
@@ -95,7 +100,28 @@ struct SettingsRootView: View {
                 set: { _ in } // always on in v0; per-signal toggles land later
             ))
             Toggle("Meeting auto-hide", isOn: $settings.behavior.meetingDetectionEnabled)
+            meetingProtectionRow
             saveButton
+        }
+    }
+
+    @ViewBuilder private var meetingProtectionRow: some View {
+        switch meetingProtection {
+        case .on:
+            Text("Meeting protection: on (Slack huddles and calls)")
+                .font(.caption).foregroundColor(.secondary)
+        case .off:
+            Text("Meeting protection: off. Rules can close apps during a meeting unless you right-click the pet and choose “\(PetContextMenu.meetingTitle)”.")
+                .font(.caption).foregroundColor(.secondary)
+        case .missingPermission:
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Meeting protection: missing permission. shiibby can't see meetings until you allow Screen Recording. It only reads window titles. If shiibby isn't in the list, add it with +, then reopen shiibby.")
+                    .font(.caption).foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Open Screen Recording settings…") {
+                    NSWorkspace.shared.open(MeetingDetector.permissionSettingsURL)
+                }
+            }
         }
     }
 

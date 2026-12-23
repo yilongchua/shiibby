@@ -43,6 +43,7 @@ final class ScheduleEngine {
     /// Phase 3 stubs (return false); the app layer or a later meeting
     /// module replaces them. Both are injected closures — no AppKit here.
     var meetingActiveProvider: () -> Bool = { false }
+    var meetingProtectionProvider: () -> MeetingProtection = { .on }
     var typingProvider: () -> Bool = { false }
 
     private let railsOverride: SafetyRails?
@@ -125,6 +126,7 @@ final class ScheduleEngine {
         let cat = catalog
         let ex = executor
         let meeting = meetingActiveProvider
+        let protection = meetingProtectionProvider
         let typing = typingProvider
         let chrome = self.chrome
         let registry = self.registry
@@ -132,6 +134,7 @@ final class ScheduleEngine {
             isInstalled: { bundleId in cat.isInstalled(bundleId: bundleId) },
             isRunning: { bundleId in ex.isRunning(bundleId: bundleId) },
             meetingActive: { meeting() },
+            meetingProtection: { protection() },
             isUserTyping: { typing() },
             isolatedInstanceRunning: { rule in
                 guard case .chromeProfile(let name) = registry.resolveScope(rule.scope) else { return nil }

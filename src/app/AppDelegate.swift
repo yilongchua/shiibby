@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wellness: WellnessNudger!
     private let meetingState = MeetingState()
     private let meetingDetector = MeetingDetector()
+    private let petMenu = PetContextMenu()
     private var settingsWindow: NSWindow?
     private var globalKeyMonitor: Any?
 
@@ -122,6 +123,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         petController.meetingState = meetingState
         applyMeetingDetection(settings.behavior)
 
+        // REQ-BEH-07: manual meeting, from the pet's right-click menu.
+        petMenu.isManualMeeting = { [weak self] in self?.meetingState.isManual ?? false }
+        petMenu.onSetManualMeeting = { [weak self] on in self?.meetingState.setManual(on) }
+        petController.contextMenuProvider = { [weak self] in self?.petMenu.makeMenu() }
+        statusBar.isManualMeetingProvider = { [weak self] in self?.meetingState.isManual ?? false }
+        statusBar.onEndManualMeeting = { [weak self] in self?.meetingState.setManual(false) }
+
         // Status-bar wiring (exactly four top-level items).
         statusBar.onSettings = { [weak self] in self?.openSettings() }
         statusBar.onHideToggle = { [weak self] in
@@ -222,6 +230,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Live rail signals: rail 5 meeting guard + rail 4 typing deferral.
         engine.meetingActiveProvider = { [weak self] in
             self?.meetingState.isActive ?? false
+        }
+        engine.meetingProtectionProvider = { [weak self] in
+            self?.meetingDetector.protection ?? .off
         }
         engine.typingProvider = { [weak self] in
             self?.focusGuard.isTyping ?? false
@@ -479,7 +490,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.chatRegistry?.availabilitySnapshot() ?? [:]
             },
             noticesProvider: { [weak self] in self?.currentNotices() ?? [] },
-            isReadOnly: ruleStore.isReadOnly
+            isReadOnly: ruleStore.isReadOnly,
+            meetingProtectionProvider: { [weak self] in self?.meetingDetector.protection ?? .off }
         ))
         win.contentView = host
         settingsWindow = win

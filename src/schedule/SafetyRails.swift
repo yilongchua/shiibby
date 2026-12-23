@@ -38,6 +38,8 @@ struct RailSignals {
     var isInstalled: (String) -> Bool          // target app resolvable right now?
     var isRunning: (String) -> Bool            // target app running right now?
     var meetingActive: () -> Bool              // stub false in Phase 3
+    /// Can meetings be detected at all? Anything but `.on` is audited.
+    var meetingProtection: () -> MeetingProtection = { .on }
     var isUserTyping: () -> Bool               // CGEventSource keydown within 3 s
     /// Profile-scoped rules: is THIS profile's isolated instance running?
     /// nil = not profile-scoped, use `isRunning` (whole app).
@@ -193,9 +195,22 @@ final class SafetyRails {
                                               detail: "meeting in progress; holding \(intent)")) {
                 return done
             }
+        } else if !rule.meetingGuard {
+            decisions.append(RailDecision(rail: "meeting", outcome: .pass, reason: "", detail: "guard off"))
         } else {
-            decisions.append(RailDecision(rail: "meeting", outcome: .pass,
-                                          reason: "", detail: rule.meetingGuard ? "no meeting" : "guard off"))
+            // Not detecting is not the same as "no meeting": say so (REQ-SCH-08).
+            let (reason, detail): (String, String)
+            switch signals.meetingProtection() {
+            case .on:
+                (reason, detail) = ("", "no meeting")
+            case .off:
+                (reason, detail) = ("meeting-detection-off",
+                                    "meeting detection is switched off; could not check for a meeting")
+            case .missingPermission:
+                (reason, detail) = ("meeting-detection-no-permission",
+                                    "Screen Recording permission is missing; could not check for a meeting")
+            }
+            decisions.append(RailDecision(rail: "meeting", outcome: .pass, reason: reason, detail: detail))
         }
 
         // Rail 6 — typing deferral: close rules only, capped at maxDefer.
