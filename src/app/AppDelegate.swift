@@ -220,13 +220,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupSchedule() {
         let store: RuleStore = ruleStore
         store.onSaveProblemChange = { [weak self] in self?.reportProblem($0) }
+        let audit = AuditLog()
+        audit.onWriteProblemChange = { [weak self] in self?.reportProblem($0) }
         let engine = ScheduleEngine(
             store: store,
             catalog: AppCatalog(),
             registry: ActionRegistry.makeDefault(),
             executor: AppExecutor(),
             chrome: ChromeProfiles(),
-            audit: AuditLog())
+            audit: audit)
         // Live rail signals: rail 5 meeting guard + rail 4 typing deferral.
         engine.meetingActiveProvider = { [weak self] in
             self?.meetingState.isActive ?? false
@@ -272,7 +274,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Shown at the top of the settings window for as long as they last.
     private func currentNotices() -> [StoreNotice] {
         [ruleStore.loadNotice,
-         ruleStore.saveProblem.map { StoreNotice(text: $0) }].compactMap { $0 }
+         ruleStore.saveProblem.map { StoreNotice(text: $0) },
+         scheduleEngine?.audit.writeProblem.map { StoreNotice(text: $0) }].compactMap { $0 }
     }
 
     /// Something stopped (or resumed) being written to disk.

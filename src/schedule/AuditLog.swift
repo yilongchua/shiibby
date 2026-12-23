@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - Audit entry (REQ-SCH-11, rail 8)
 
-/// One append-only audit record. Every field is a plain string; "" means
+/// One audit record. Every field is a plain string; "" means
 /// "not applicable" so the JSONL schema stays stable and decoding tolerant.
 /// One line per decision/event: what fired, which rail decided, why, and
 /// what shiibby did (or intended to do) about it.
@@ -18,16 +18,30 @@ struct AuditEntry: Codable, Equatable {
 
 // MARK: - Audit log
 
-/// Append-only JSONL log at `Settings.auditLogURL`
+/// JSONL log at `Settings.auditLogURL`
 /// (`~/Library/Application Support/shiibby/schedule-log.jsonl`).
 ///
 /// Contract (REQ-SCH-11):
-/// - one JSON object per line, appended;
-/// - the file is NEVER rewritten or truncated — no truncate/edit API exists;
-/// - `last(_:)` backs the settings ▸ Schedule ▸ Activity "last 100" view.
+/// - one JSON object per line, appended; written entries are never edited;
+/// - at `maxBytes` the file is renamed to `schedule-log.1.jsonl` (older ones
+///   shift up) and a new one starts. Only the oldest file, beyond
+///   `keptArchives`, is ever dropped;
+/// - `last(_:)` reads across the files, so rotation never hides recent entries;
+/// - a failed write is reported through `writeProblem`, never ignored.
 final class AuditLog {
+    /// About 4,000 entries per file.
+    static let defaultMaxBytes = 1_000_000
+    static let keptArchives = 2
+
     let url: URL
 
+    /// Set while entries can't be written; nil again once they can.
+    private(set) var writeProblem: String? {
+        didSet { if writeProblem != oldValue { onWriteProblemChange?(writeProblem) } }
+    }
+    var onWriteProblemChange: ((String?) -> Void)?
+
+    private let maxBytes: Int
     private let dateProvider: () -> Date
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
@@ -37,8 +51,10 @@ final class AuditLog {
     ///   - url: log location; defaults to the real `schedule-log.jsonl`.
     ///          Tests must pass a temp URL and never the real one.
     ///   - dateProvider: injectable clock for deterministic timestamps (tests).
-    init(url: URL = Settings.auditLogURL, dateProvider: @escaping () -> Date = { Date() }) {
+    init(url: URL = Settings.auditLogURL, maxBytes: Int = AuditLog.defaultMaxBytes,
+         dateProvider: @escaping () -> Date = { Date() }) {
         self.url = url
+        self.maxBytes = maxBytes
         self.dateProvider = dateProvider
     }
 
@@ -58,39 +74,80 @@ final class AuditLog {
         append(entry)
     }
 
-    /// Append a pre-built entry (one JSON line + newline). Append-only:
-    /// the file is opened at end and written; existing bytes are untouched.
+    /// Append a pre-built entry (one JSON line + newline).
     func append(_ entry: AuditEntry) {
-        guard let data = try? encoder.encode(entry) else { return }
-        var line = data
-        line.append(0x0A) // "\n"
-        write(line)
+        do {
+            var line = try encoder.encode(entry)
+            line.append(0x0A) // "\n"
+            try write(line)
+            writeProblem = nil
+        } catch {
+            writeProblem = "The schedule log could not be written, so recent actions may be missing from it: "
+                + error.localizedDescription
+        }
     }
 
-    private func write(_ line: Data) {
-        let dir = url.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if !FileManager.default.fileExists(atPath: url.path) {
-            FileManager.default.createFile(atPath: url.path, contents: nil)
+    private func write(_ line: Data) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+        if size > 0, size + line.count > maxBytes {
+            // Can't rotate → keep appending: a big log beats a lost entry.
+            do { try rotate() } catch { NSLog("shiibby: log rotation failed: \(error.localizedDescription)") }
         }
-        guard let handle = try? FileHandle(forWritingTo: url) else { return }
-        defer { handle.closeFile() }
-        handle.seekToEndOfFile()
-        handle.write(line)
+        if !fm.fileExists(atPath: url.path) {
+            try Data().write(to: url, options: [.withoutOverwriting])
+        }
+        let handle = try FileHandle(forUpdating: url)
+        defer { try? handle.close() }
+        // A write cut short (disk full) leaves half a line: start a new one so
+        // it can't swallow this entry.
+        var out = line
+        let end = try handle.seekToEnd()
+        if end > 0 {
+            try handle.seek(toOffset: end - 1)
+            if try handle.read(upToCount: 1) != Data([0x0A]) { out.insert(0x0A, at: 0) }
+        }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: out)
+    }
+
+    // MARK: rotation
+
+    /// `schedule-log.jsonl` → `schedule-log.<n>.jsonl`; 1 is the newest archive.
+    func archiveURL(_ n: Int) -> URL {
+        url.deletingPathExtension().appendingPathExtension("\(n)").appendingPathExtension(url.pathExtension)
+    }
+
+    /// Oldest first, so an interruption at any point only leaves a gap in the
+    /// numbering and never overwrites a file that should be kept.
+    private func rotate() throws {
+        let fm = FileManager.default
+        for n in stride(from: Self.keptArchives, through: 0, by: -1) {
+            let from = n == 0 ? url : archiveURL(n)
+            guard fm.fileExists(atPath: from.path) else { continue }
+            if n == Self.keptArchives {
+                // Only drop the oldest if every slot is really needed.
+                let full = (1..<n).allSatisfy { fm.fileExists(atPath: archiveURL($0).path) }
+                if full { try fm.removeItem(at: from) }
+            } else if !fm.fileExists(atPath: archiveURL(n + 1).path) {
+                try fm.moveItem(at: from, to: archiveURL(n + 1))
+            }
+        }
     }
 
     // MARK: read (last-100 view source)
 
-    /// Last `n` entries, oldest → newest. `n <= 0` returns everything.
-    /// Corrupt lines are skipped (the log is append-only, never repaired).
+    /// Last `n` entries, oldest → newest, across rotated files. `n <= 0`
+    /// returns everything kept. Corrupt lines are skipped, never repaired.
     func last(_ n: Int = 100) -> [AuditEntry] {
-        guard let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8) else { return [] }
         var out: [AuditEntry] = []
-        for line in text.split(separator: "\n") {
-            if let entry = try? decoder.decode(AuditEntry.self, from: Data(line.utf8)) {
-                out.append(entry)
-            }
+        for file in [url] + (1...Self.keptArchives).map(archiveURL) {
+            guard let data = try? Data(contentsOf: file) else { continue }
+            out = data.split(separator: 0x0A).compactMap {
+                try? decoder.decode(AuditEntry.self, from: Data($0))
+            } + out
+            if n > 0 && out.count >= n { break }
         }
         return n > 0 ? Array(out.suffix(n)) : out
     }
