@@ -104,7 +104,10 @@ final class AppExecutor: AppExecuting {
         var error: (any Error)?
         workspace.openApplication(at: url, configuration: config, completionHandler: { app, err in
             error = err
-            completion(app?.processIdentifier, err == nil ? .opened : .failed("open-instance-failed:\(err?.localizedDescription ?? "unknown")"))
+            // AppKit calls back on a background queue; callers expect main.
+            DispatchQueue.main.async {
+                completion(app?.processIdentifier, err == nil ? .opened : .failed("open-instance-failed:\(err?.localizedDescription ?? "unknown")"))
+            }
         })
         if let error = error {
             return .failed("open-instance-failed:\(error.localizedDescription)")
@@ -155,7 +158,9 @@ final class AppExecutor: AppExecuting {
         let target: NSRunningApplication?
         if let pid = pid {
             // Only ever terminate a process we were explicitly pointed at.
-            target = workspace.runningApplications.first { $0.processIdentifier == pid }
+            target = workspace.runningApplications.first {
+                $0.processIdentifier == pid && $0.bundleIdentifier == bundleId
+            }
         } else {
             target = workspace.runningApplications.first { $0.bundleIdentifier == bundleId && !$0.isTerminated }
         }

@@ -21,8 +21,10 @@ import Foundation
 ///   shiibby does not request.
 ///
 /// Safety invariant: shiibby only ever terminates a Chrome process **it
-/// launched itself** (tracked PID per profile). It never touches the user's
-/// main Chrome or any process it did not spawn.
+/// launched itself**. PID, process start time and `--user-data-dir` must all
+/// match what was recorded at launch, checked again right before every close
+/// (the PID may have been reused, even by the user's main Chrome). Any doubt
+/// means it is left alone. The record survives a shiibby restart.
 final class ChromeProfiles {
     static let chromeBundleId = "com.google.Chrome"
     static let chromeDisplayName = "Google Chrome"
@@ -30,11 +32,6 @@ final class ChromeProfiles {
     enum Mechanism: String {
         case isolatedInstance = "A"
         case windowSweepBeta = "B"
-    }
-
-    /// `~/Library/Application Support/shiibby/chrome/`
-    static func profileRoot() -> URL {
-        Settings.appSupportDir.appendingPathComponent("chrome", isDirectory: true)
     }
 
     /// Profile names become directory names; only path-unsafe characters are
@@ -49,17 +46,26 @@ final class ChromeProfiles {
         return trimmed.isEmpty || trimmed == "." || trimmed == ".." ? "profile" : trimmed
     }
 
-    static func profileDirectory(name: String) -> URL {
-        profileRoot().appendingPathComponent(sanitizeProfileName(name), isDirectory: true)
+    /// `<app support>/chrome/<profile>`
+    func resolveProfileDirectory(name: String) -> URL {
+        appSupportDir.appendingPathComponent("chrome", isDirectory: true)
+            .appendingPathComponent(ChromeProfiles.sanitizeProfileName(name), isDirectory: true)
     }
 
-    /// Injectable for tests: when set, isolated-instance directories resolve
-    /// under this root instead of the real Application Support location.
-    var profileRootOverride: URL? = nil
+    private let appSupportDir: URL
+    private let inspector: ProcessInspecting
+    private var stateURL: URL { appSupportDir.appendingPathComponent("chrome-instances.json") }
 
-    func resolveProfileDirectory(name: String) -> URL {
-        let root = profileRootOverride ?? ChromeProfiles.profileRoot()
-        return root.appendingPathComponent(ChromeProfiles.sanitizeProfileName(name), isDirectory: true)
+    /// Tests must pass a temporary folder and a fake inspector.
+    init(appSupportDir: URL = Settings.appSupportDir,
+         inspector: ProcessInspecting = SystemProcessInspector()) {
+        self.appSupportDir = appSupportDir
+        self.inspector = inspector
+        // Unreadable → nothing is tracked, so nothing can be closed.
+        if let data = try? Data(contentsOf: stateURL),
+           let saved = try? JSONDecoder().decode([String: Instance].self, from: data) {
+            instances = saved
+        }
     }
 
     /// Which mechanism is usable — shown in the rule editor and used to pick
@@ -76,21 +82,56 @@ final class ChromeProfiles {
         }
     }
 
-    // MARK: mechanism A state — profiles shiibby launched, and their PIDs
+    // MARK: mechanism A state — instances shiibby launched
 
-    /// profile name → PID of the isolated instance shiibby launched.
-    /// In-memory for v1: after a shiibby restart the tracking is lost, and
-    /// closeIsolated then refuses (safety: never terminate a Chrome process
-    /// shiibby did not launch itself).
-    private var isolatedPIDs: [String: pid_t] = [:]
+    private struct Instance: Codable, Equatable {
+        let pid: pid_t
+        let startTime: Int64
+        let userDataDir: String
+    }
+
+    /// profile name → the instance shiibby launched, persisted in `stateURL`.
+    private var instances: [String: Instance] = [:]
+
+    private enum Check { case ours(pid_t), gone, unverified }
+
+    /// Is the recorded process still the one shiibby launched?
+    private func check(_ instance: Instance, profile: String, using executor: AppExecuting) -> Check {
+        guard executor.isPIDAlive(instance.pid) else { return .gone }
+        guard let identity = inspector.identity(of: instance.pid) else { return .unverified }
+        // Another start time means another process: ours has exited.
+        guard identity.startTime == instance.startTime else { return .gone }
+        let dir = resolveProfileDirectory(name: profile).path
+        guard instance.userDataDir == dir,
+              Self.userDataDirs(in: identity.arguments) == [dir] else { return .unverified }
+        return .ours(instance.pid)
+    }
+
+    private static let userDataDirFlag = "--user-data-dir="
+    private static func userDataDirs(in arguments: [String]) -> [String] {
+        arguments.filter { $0.hasPrefix(userDataDirFlag) }.map { String($0.dropFirst(userDataDirFlag.count)) }
+    }
+
+    private func setInstance(_ instance: Instance?, profile: String) {
+        guard instances[profile] != instance else { return }
+        instances[profile] = instance
+        do {
+            try FileManager.default.createDirectory(at: appSupportDir, withIntermediateDirectories: true)
+            try JSONEncoder().encode(instances).write(to: stateURL, options: [.atomic])
+        } catch {
+            // Safe either way: a stale record never passes `check`.
+            NSLog("shiibby: could not save Chrome tracking: \(error.localizedDescription)")
+        }
+    }
 
     func trackedPID(profile: String) -> pid_t? {
-        isolatedPIDs[profile]
+        instances[profile]?.pid
     }
 
     func isolatedInstanceRunning(profile: String, using executor: AppExecuting) -> Bool {
-        guard let pid = isolatedPIDs[profile] else { return false }
-        return executor.isPIDAlive(pid)
+        guard let instance = instances[profile],
+              case .ours = check(instance, profile: profile, using: executor) else { return false }
+        return true
     }
 
     // MARK: mechanism A — launch / close
@@ -108,7 +149,7 @@ final class ChromeProfiles {
         // NSWorkspace.OpenConfiguration.arguments (no shell-out):
         //   --user-data-dir="<profileRoot>/<profile>" --profile-directory="<profile>"
         let arguments = [
-            "--user-data-dir=\(dir.path)",
+            Self.userDataDirFlag + dir.path,
             "--profile-directory=\(profile)",
         ]
 
@@ -117,8 +158,15 @@ final class ChromeProfiles {
             arguments: arguments,
             newInstance: true
         ) { [weak self] pid, _ in
-            if let pid = pid {
-                self?.isolatedPIDs[profile] = pid
+            if let self, let pid {
+                // Record it only if it really is the instance we asked for.
+                if let identity = self.inspector.identity(of: pid),
+                   Self.userDataDirs(in: identity.arguments) == [dir.path] {
+                    self.setInstance(Instance(pid: pid, startTime: identity.startTime,
+                                              userDataDir: dir.path), profile: profile)
+                } else {
+                    NSLog("shiibby: launched Chrome (pid \(pid)) could not be verified; it won't be closed")
+                }
             }
             completion?(pid)
         }
@@ -129,19 +177,26 @@ final class ChromeProfiles {
     /// the user's main Chrome or any untracked process.
     func closeIsolated(profile: String, force: Bool, using executor: AppExecuting,
                        completion: @escaping (AppExecutor.CloseResult) -> Void) {
-        guard let pid = isolatedPIDs[profile] else {
+        guard let instance = instances[profile] else {
             return completion(.failed("no-tracked-pid: shiibby has not launched this profile's isolated instance "
                 + "(safety: never terminate a Chrome process shiibby did not launch)"))
         }
-        guard executor.isPIDAlive(pid) else {
-            isolatedPIDs.removeValue(forKey: profile)
+        let pid: pid_t
+        switch check(instance, profile: profile, using: executor) {
+        case .ours(let verified):
+            pid = verified
+        case .gone:
+            setInstance(nil, profile: profile)
             return completion(.notRunning)
+        case .unverified:
+            return completion(.failed("identity-unverified: process \(instance.pid) could not be confirmed as the "
+                + "Chrome instance shiibby launched, so it was left open"))
         }
         executor.close(bundleId: ChromeProfiles.chromeBundleId, pid: pid, force: force) { [weak self] result in
             switch result {
             case .closed, .forceKilled, .notRunning:
                 // The profile may have been relaunched while we waited.
-                if self?.isolatedPIDs[profile] == pid { self?.isolatedPIDs.removeValue(forKey: profile) }
+                if self?.instances[profile] == instance { self?.setInstance(nil, profile: profile) }
             case .deferredBlockedByDialog, .refusedProtected, .failed:
                 break
             }
@@ -151,7 +206,7 @@ final class ChromeProfiles {
 
     /// Forget a tracked PID (e.g. the instance was closed externally).
     func untrack(profile: String) {
-        isolatedPIDs.removeValue(forKey: profile)
+        setInstance(nil, profile: profile)
     }
 
     // MARK: mechanism B — window sweep (beta, detection only)

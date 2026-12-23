@@ -17,7 +17,11 @@ private final class FakeClock: ScheduleClock {
     init(_ now: Date) { self.now = now }
 }
 
-private final class FakeExecutor: AppExecuting {
+private final class FakeExecutor: AppExecuting, ProcessInspecting {
+    /// What the system would report per PID; set by `openInstance`.
+    var identities: [pid_t: ProcessIdentity] = [:]
+    func identity(of pid: pid_t) -> ProcessIdentity? { identities[pid] }
+
     var protectionCheck: (String) -> Bool = { _ in false }
     var openCalls: [String] = []
     var closeCalls: [(bundleId: String, pid: pid_t?, force: Bool)] = []
@@ -38,7 +42,10 @@ private final class FakeExecutor: AppExecuting {
         instanceCalls.append((bundleId, arguments))
         let pid = nextPid
         nextPid += 1
-        if case .opened = openResult { alivePids.insert(pid) }
+        if case .opened = openResult {
+            alivePids.insert(pid)
+            identities[pid] = ProcessIdentity(startTime: Int64(pid) * 1000, arguments: ["Chrome"] + arguments)
+        }
         completion(pid, openResult)
         return openResult
     }
@@ -136,8 +143,7 @@ private func engMakeFixture(rules: [Rule], installed: [(name: String, bundleId: 
     let audit = AuditLog(url: tempDir.appendingPathComponent("audit.jsonl"))
     let executor = FakeExecutor()
     executor.runningBundleIds = running
-    let chrome = ChromeProfiles()
-    chrome.profileRootOverride = tempDir.appendingPathComponent("chrome")
+    let chrome = ChromeProfiles(appSupportDir: tempDir, inspector: executor)
     let clock = FakeClock(start)
     let engine = ScheduleEngine(store: store, catalog: catalog, executor: executor,
                                 chrome: chrome, audit: audit, clock: clock)
@@ -896,6 +902,99 @@ public func runScheduleEngineTests() -> [String] {
         engExpect(entry?.outcome == "pass" && entry?.reason == want,
                   "\(protection), guard \(guarded) → \"\(want)\", got \(String(describing: entry?.reason))", &failures)
         engExpect(fx.executor.closeCalls.count == 1, "unavailable detection passes, not blocks", &failures)
+    }
+
+    // MARK: F9 — Chrome tracking across a restart
+
+    /// Launch "P", then hand back a new ChromeProfiles as after a restart.
+    func relaunched(_ fx: EngFixture) -> ChromeProfiles {
+        fx.chrome.launchIsolated(profile: "P", using: fx.executor)
+        return ChromeProfiles(appSupportDir: fx.tempDir, inspector: fx.executor)
+    }
+    func close(_ chrome: ChromeProfiles, _ fx: EngFixture) -> AppExecutor.CloseResult? {
+        var out: AppExecutor.CloseResult?
+        chrome.closeIsolated(profile: "P", force: true, using: fx.executor) { out = $0 }
+        return out
+    }
+
+    // 35. All three match → re-adopted, not opened twice, closed exactly.
+    do {
+        let fx = engMakeFixture(rules: [], installed: [], start: ref)
+        let chrome = relaunched(fx)
+        engExpect(chrome.isolatedInstanceRunning(profile: "P", using: fx.executor), "re-adopted after restart", &failures)
+        engExpect(close(chrome, fx) == .closed && fx.executor.closeCalls.map(\.pid) == [4242],
+                  "re-adopted instance is closed by its own PID", &failures)
+        engExpect(ChromeProfiles(appSupportDir: fx.tempDir, inspector: fx.executor).trackedPID(profile: "P") == nil,
+                  "closed instance is forgotten on disk too", &failures)
+    }
+
+    // 36. Any mismatch → never closed, even with force: a reused PID that is
+    //     now the main Chrome, another start time, another folder, two
+    //     folders, or a process that can't be inspected.
+    do {
+        let mainChrome = ["Google Chrome"]
+        for (name, change) in [
+            ("main Chrome reusing the PID", { ProcessIdentity(startTime: 1, arguments: mainChrome) }),
+            ("same start, no data dir", { ProcessIdentity(startTime: 4_242_000, arguments: mainChrome) }),
+            ("other start time", { nil }),
+            ("other data dir", { ProcessIdentity(startTime: 4_242_000, arguments: ["Chrome", "--user-data-dir=/other"]) }),
+            ("uninspectable", { nil }),
+        ] as [(String, () -> ProcessIdentity?)] {
+            for restarted in [true, false] {   // the same check guards a running session
+                let fx = engMakeFixture(rules: [], installed: [], start: ref)
+                let after = relaunched(fx)
+                let chrome = restarted ? after : fx.chrome
+                if name == "other start time" {
+                    let args = fx.executor.identities[4242]!.arguments
+                    fx.executor.identities[4242] = ProcessIdentity(startTime: 7, arguments: args)
+                } else {
+                    fx.executor.identities[4242] = change()
+                }
+                engExpect(!chrome.isolatedInstanceRunning(profile: "P", using: fx.executor), "\(name): not adopted", &failures)
+                let result = close(chrome, fx)
+                engExpect(fx.executor.closeCalls.isEmpty && result != .closed && result != nil,
+                          "\(name): never closed (restarted \(restarted)), got \(String(describing: result))", &failures)
+            }
+        }
+    }
+
+    // 37. Chrome handing the launch to another process, or a damaged tracking
+    //     file, leaves nothing to close.
+    do {
+        let fx = engMakeFixture(rules: [], installed: [], start: ref)
+        final class Blind: ProcessInspecting {
+            func identity(of pid: pid_t) -> ProcessIdentity? { ProcessIdentity(startTime: 1, arguments: ["Google Chrome"]) }
+        }
+        let chrome = ChromeProfiles(appSupportDir: fx.tempDir, inspector: Blind())
+        chrome.launchIsolated(profile: "P", using: fx.executor)
+        engExpect(chrome.trackedPID(profile: "P") == nil, "unverified launch isn't tracked", &failures)
+
+        _ = relaunched(fx)
+        try? Data("{".utf8).write(to: fx.tempDir.appendingPathComponent("chrome-instances.json"))
+        let damaged = ChromeProfiles(appSupportDir: fx.tempDir, inspector: fx.executor)
+        _ = close(damaged, fx)
+        engExpect(fx.executor.closeCalls.isEmpty, "damaged tracking file → nothing closed", &failures)
+    }
+
+    // 38. The real inspector reads a real process (a child of this test).
+    do {
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/bin/sh")
+        child.arguments = ["-c", "read x", "sh", "--user-data-dir=/tmp/a b"]
+        let input = Pipe()
+        child.standardInput = input
+        let before = Date()
+        try? child.run()
+        let inspector = SystemProcessInspector()
+        let identity = inspector.identity(of: child.processIdentifier)
+        engExpect(identity?.arguments == ["/bin/sh", "-c", "read x", "sh", "--user-data-dir=/tmp/a b"],
+                  "arguments read exactly, got \(String(describing: identity?.arguments))", &failures)
+        engExpect(abs(Double(identity?.startTime ?? 0) / 1_000_000 - before.timeIntervalSince1970) < 5,
+                  "start time is the launch time", &failures)
+        engExpect(inspector.identity(of: child.processIdentifier) == identity, "identity is stable", &failures)
+        try? input.fileHandleForWriting.close()
+        child.waitUntilExit()
+        engExpect(inspector.identity(of: child.processIdentifier) == nil, "exited process has no identity", &failures)
     }
 
     EngTempRegistry.cleanup()
