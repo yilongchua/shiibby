@@ -147,7 +147,7 @@ final class ChromeProfiles {
 
         // wireframes.md §5 mechanism A command line, expressed through
         // NSWorkspace.OpenConfiguration.arguments (no shell-out):
-        //   --user-data-dir="<profileRoot>/<profile>" --profile-directory="<profile>"
+        //   --user-data-dir="<app support>/chrome/<profile>" --profile-directory="<profile>"
         let arguments = [
             Self.userDataDirFlag + dir.path,
             "--profile-directory=\(profile)",

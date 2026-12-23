@@ -244,6 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Rail 4: warn before closing an app the user is still typing in.
         engine.onCloseWarningsChange = { [weak self] rules in
             guard let self else { return }
+            self.closeWarningShown = !rules.isEmpty
             guard !rules.isEmpty else { return self.bubbles.dismissUrgent() }
             let names = rules.map(\.displayName).joined(separator: ", ")
             let seconds = Int(ScheduleEngine.closeWarningSeconds)
@@ -278,11 +279,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
          scheduleEngine?.audit.writeProblem.map { StoreNotice(text: $0) }].compactMap { $0 }
     }
 
+    private var closeWarningShown = false
+
     /// Something stopped (or resumed) being written to disk.
     private func reportProblem(_ problem: String?) {
         guard let problem else { return }
         NSLog("shiibby: \(problem)")
-        bubbles.showUrgent(problem, duration: 10)
+        // Never replace a close warning; the settings window shows this anyway.
+        if !closeWarningShown { bubbles.showUrgent(problem, duration: 10) }
     }
 
     // MARK: - undo panel (rail 6)

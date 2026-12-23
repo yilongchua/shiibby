@@ -385,8 +385,9 @@ the audit log (rail 8).
 
 ### Rail 8 — Audit log
 
-- **What:** append-only JSON log at
-  `~/Library/Application Support/shiibby/schedule-log.jsonl`. Every rule
+- **What:** JSON log at
+  `~/Library/Application Support/shiibby/schedule-log.jsonl`, appended to and
+  rotated at 1 MB (two archives kept). Every rule
   firing records: timestamp, rule id, intended action, each rail decision
   (pass/defer/skip + reason), execution result, undo availability.
 - **Why:** automatic app-closing must be explainable after the fact. "Why did

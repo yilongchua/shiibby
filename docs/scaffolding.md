@@ -32,6 +32,7 @@ shiibby/
 │   │   ├── PetController.swift    ← per-tick FSM↔view↔physics orchestration,
 │   │   │                            feet-anchored Dock-top positioning,
 │   │   │                            platform/desktop-icon providers, re-anchoring
+│   │   ├── PetContextMenu.swift   ← right-click menu: manual meeting (REQ-BEH-07)
 │   │   └── DesktopIconReader.swift ← REQ-BEH-09 position source (opt-in AX):
 │   │                                Finder desktop-icon frames via Accessibility,
 │   │                                never prompts, empty when ungranted
@@ -52,8 +53,8 @@ shiibby/
 │   │                                (also powers the entrance animation)
 │   │
 │   ├── schedule/                  ← enforcement core (REQ-SCH-*)
-│   │   ├── RuleStore.swift        ← rule model + schemaVersion migrations +
-│   │   │                            JSON persistence + idempotence keys
+│   │   ├── RuleStore.swift        ← rule CRUD, only writer of settings.json,
+│   │   │                            backup + kept originals, idempotence keys
 │   │   ├── AppCatalog.swift       ← live enumeration of installed/running apps
 │   │   │                            (NSWorkspace); bundleId resolution; per-rule
 │   │   │                            app-not-found pause/resume (REQ-SCH-14)
@@ -67,8 +68,9 @@ shiibby/
 │   │   │                            (graceful terminate, grace, force opt-in)
 │   │   ├── ChromeProfiles.swift   ← isolated-instance launch/terminate, mechanism
 │   │   │                            detection, window-sweep fallback (beta)
+│   │   ├── ProcessIdentity.swift  ← process start time + arguments (sysctl)
 │   │   ├── UndoBar.swift          ← 60 s undo window + relaunch
-│   │   └── AuditLog.swift         ← JSONL append log + activity view source
+│   │   └── AuditLog.swift         ← rotating JSONL log + activity view source
 │   │
 │   ├── meeting/                   ← detection & auto-hide (REQ-MTG-*)
 │   │   ├── MeetingDetector.swift  ← signal sources: manual / title patterns /
@@ -98,6 +100,7 @@ shiibby/
 │   └── settings/
 │       ├── Settings.swift         ← JSON-persisted settings, schemaVersion +
 │       │                            additive migrations, rules store model
+│       ├── SettingsFile.swift     ← tolerant reading + recovery (REQ-SYS-06)
 │       └── SettingsRootView.swift ← SwiftUI settings panel (tabbed)
 │
 ├── assets/
@@ -109,11 +112,11 @@ shiibby/
 ├── scripts/
 │   ├── build.sh                   ← swiftc → .app bundle → ad-hoc codesign
 │   ├── run.sh                     ← build + pkill old + launch
-│   ├── test.sh                    ← compile src+tests → run 17-suite runner
+│   ├── test.sh                    ← compile src+tests → run 21-suite runner
 │   ├── package.sh                 ← zip the release artifact
 │   └── verify/                    ← throwaway live-probe harnesses (chat, mock OAI)
 │
-└── tests/                         ← 17 suites; main.swift is the only runner,
+└── tests/                         ← 21 suites; main.swift is the only runner,
     │                                each suite exposes run<Name>Tests() -> [String]
     ├── BehaviorFSMTests.swift     ← FSM transitions, weighting, dock-jump + fidget
     ├── CorePhysicsTests.swift     ← physics integration (planned ThrowPhysicsTests)
@@ -122,7 +125,8 @@ shiibby/
     ├── ScheduleEngineTests.swift  ← firing, idempotence, catch-up, registry dispatch,
     │                                app-not-found pause/resume
     ├── SafetyRailsTests.swift     ← rail pipeline order + per-rail verdicts
-    ├── AuditLogTests.swift        ← append-only JSONL format
+    ├── SettingsRecoveryTests.swift ← bad rules, backup, newer schema (REQ-SYS-06)
+    ├── AuditLogTests.swift        ← JSONL format, rotation, write failures
     ├── AppCatalogTests.swift      ← live app enumeration + bundleId resolution
     ├── LogicTests.swift           ← Settings persistence + mergedForSave (REQ-SCH-16)
     ├── ChatTests.swift            ← chat gating + registry routing
@@ -192,7 +196,7 @@ codesign --force --sign - build/shiibby.app
   for drawing inside it, but the window chrome stays AppKit.
 - **Settings live in JSON** at `~/Library/Application Support/shiibby/settings.json`
   with a `schemaVersion` (additive migrations on load); the schedule audit log is
-  a separate append-only JSONL file (`schedule-log.jsonl`).
+  a separate JSONL file (`schedule-log.jsonl`, rotated at 1 MB).
 - **Timing:** animation and behavior timing uses a monotonic clock
   (`processInfo.systemUptime`), never wall-clock, so sleep/wake can't break the
   FSM. **Exception:** the schedule engine is wall-clock based by necessity
