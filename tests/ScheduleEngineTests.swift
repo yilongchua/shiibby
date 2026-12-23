@@ -43,11 +43,21 @@ private final class FakeExecutor: AppExecuting {
         return openResult
     }
 
-    func close(bundleId: String, pid: pid_t?, force: Bool) -> AppExecutor.CloseResult {
+    /// When true, closes stay pending until `finishClose` (grace period).
+    var holdCloses = false
+    private var pendingClose: ((AppExecutor.CloseResult) -> Void)?
+    func finishClose(_ result: AppExecutor.CloseResult) {
+        let done = pendingClose
+        pendingClose = nil
+        done?(result)
+    }
+
+    func close(bundleId: String, pid: pid_t?, force: Bool,
+               completion: @escaping (AppExecutor.CloseResult) -> Void) {
         closeCalls.append((bundleId, pid, force))
         if case .closed = closeResult, let pid = pid { alivePids.remove(pid) }
         if case .forceKilled = closeResult, let pid = pid { alivePids.remove(pid) }
-        return closeResult
+        if holdCloses { pendingClose = completion } else { completion(closeResult) }
     }
 
     func isRunning(bundleId: String) -> Bool { runningBundleIds.contains(bundleId) }
@@ -433,17 +443,19 @@ public func runScheduleEngineTests() -> [String] {
         let ex = fx.executor
 
         // Never terminate a Chrome process shiibby did not launch.
-        let untracked = chrome.closeIsolated(profile: "Nope", force: false, using: ex)
+        var untracked: AppExecutor.CloseResult?
+        chrome.closeIsolated(profile: "Nope", force: false, using: ex) { untracked = $0 }
         let untrackedRefused: Bool
         if case .failed = untracked { untrackedRefused = true } else { untrackedRefused = false }
-        engExpect(untrackedRefused, "untracked profile close refused, got \(untracked)", &failures)
+        engExpect(untrackedRefused, "untracked profile close refused, got \(String(describing: untracked))", &failures)
         engExpect(ex.closeCalls.isEmpty, "refusal spawned no terminate", &failures)
 
         // Tracked but dead → notRunning, then untracked.
         _ = chrome.launchIsolated(profile: "Dead", using: ex)
         ex.alivePids.removeAll()
-        let dead = chrome.closeIsolated(profile: "Dead", force: false, using: ex)
-        engExpect(dead == .notRunning, "dead isolated instance → notRunning, got \(dead)", &failures)
+        var dead: AppExecutor.CloseResult?
+        chrome.closeIsolated(profile: "Dead", force: false, using: ex) { dead = $0 }
+        engExpect(dead == .notRunning, "dead isolated instance → notRunning, got \(String(describing: dead))", &failures)
         engExpect(chrome.trackedPID(profile: "Dead") == nil, "dead instance untracked", &failures)
 
         // Mechanism detection + labels.
@@ -540,6 +552,151 @@ public func runScheduleEngineTests() -> [String] {
                                 start: ref.addingTimeInterval(15))
         fx.engine.start()
         engExpect(fx.executor.openCalls.count == 1, "start() evaluates immediately", &failures)
+        fx.engine.stop()
+    }
+
+    // 21. A meeting far longer than the catch-up window only delays the close.
+    do {
+        let rule = engMakeRule(bundleId: "com.test.long", action: "close")
+        let fx = engMakeFixture(rules: [rule], installed: [("Long", "com.test.long")],
+                                start: ref.addingTimeInterval(15), running: ["com.test.long"])
+        fx.engine.meetingActiveProvider = { true }
+        fx.engine.tick()
+        for minute in 1...90 {
+            fx.clock.now = ref.addingTimeInterval(TimeInterval(minute * 60))
+            fx.engine.recheckDeferred()
+        }
+        engExpect(fx.executor.closeCalls.isEmpty, "90 min meeting → still held", &failures)
+        // Typing right after the meeting gets its full cap, not the meeting's time.
+        fx.engine.meetingActiveProvider = { false }
+        fx.engine.typingProvider = { true }
+        fx.engine.recheckDeferred()
+        engExpect(fx.executor.closeCalls.isEmpty, "meeting time doesn't use up the typing cap", &failures)
+        fx.engine.typingProvider = { false }
+        fx.engine.recheckDeferred()
+        engExpect(fx.executor.closeCalls.count == 1, "long meeting over → close proceeds", &failures)
+        engExpect(!fx.audit.last(0).contains { $0.reason == "missed-during-sleep" },
+                  "long meeting is not logged as missed", &failures)
+    }
+
+    // 22. Sleeping through a hold still counts as missed; a hold never leaks
+    //     into the next day.
+    do {
+        let rule = engMakeRule(bundleId: "com.test.sleep", action: "close")
+        let fx = engMakeFixture(rules: [rule], installed: [("Sleep", "com.test.sleep")],
+                                start: ref.addingTimeInterval(15), running: ["com.test.sleep"])
+        fx.engine.typingProvider = { true }
+        fx.engine.tick()
+        fx.clock.now = ref.addingTimeInterval(3 * 3600)
+        fx.engine.typingProvider = { false }
+        fx.engine.tick()
+        engExpect(fx.executor.closeCalls.isEmpty, "slept 3 h mid-hold → skipped", &failures)
+        engExpect(fx.audit.last(0).contains { $0.reason == "missed-during-sleep" },
+                  "slept mid-hold → audited as missed", &failures)
+
+        let fy = engMakeFixture(rules: [rule], installed: [("Sleep", "com.test.sleep")],
+                                start: ref.addingTimeInterval(15), running: ["com.test.sleep"])
+        fy.engine.typingProvider = { true }
+        fy.engine.tick()
+        fy.clock.now = ref.addingTimeInterval(86400 + 15)
+        fy.engine.tick()
+        engExpect(fy.executor.closeCalls.isEmpty, "next day: typing still defers", &failures)
+        engExpect(fy.audit.last(0).contains { $0.reason == "deferral-expired" },
+                  "yesterday's hold audited as expired", &failures)
+    }
+
+    // 23. Save dialog: held, retried after the backoff, day consumed on success.
+    do {
+        let rule = engMakeRule(bundleId: "com.test.dialog", action: "close")
+        // catchUpMinutes 0 must not break the hold either.
+        let fx = engMakeFixture(rules: [rule], installed: [("Dialog", "com.test.dialog")],
+                                start: ref, running: ["com.test.dialog"], catchUpMinutes: 0)
+        fx.executor.closeResult = .deferredBlockedByDialog
+        fx.engine.tick()
+        func advance(_ seconds: TimeInterval) {
+            var left = seconds
+            while left > 0 {
+                fx.clock.now += 30
+                fx.engine.recheckDeferred()
+                left -= 30
+            }
+        }
+        advance(240)
+        engExpect(fx.executor.closeCalls.count == 1, "no retry before the backoff", &failures)
+        fx.executor.closeResult = .closed
+        advance(60)
+        engExpect(fx.executor.closeCalls.count == 2, "retried after the backoff", &failures)
+        engExpect(fx.store.lastRunDay(ruleId: rule.id) != nil, "successful retry consumes the day", &failures)
+        fx.engine.tick()
+        engExpect(fx.executor.closeCalls.count == 2, "no further attempts", &failures)
+    }
+
+    // 24. Save dialog never answered: bounded retries, then give up for today.
+    do {
+        let rule = engMakeRule(bundleId: "com.test.stuck", action: "close")
+        let fx = engMakeFixture(rules: [rule], installed: [("Stuck", "com.test.stuck")],
+                                start: ref, running: ["com.test.stuck"])
+        fx.executor.closeResult = .deferredBlockedByDialog
+        for _ in 0..<120 {
+            fx.engine.tick()
+            fx.clock.now += 30
+        }
+        engExpect(fx.executor.closeCalls.count == 1 + ScheduleEngine.maxBlockedRetries,
+                  "bounded retries, got \(fx.executor.closeCalls.count)", &failures)
+        engExpect(fx.audit.last(0).contains { $0.reason == "blocked-gave-up" }, "give-up audited", &failures)
+    }
+
+    // 25. Default Chrome profile pair works with the main Chrome running:
+    //     open launches the isolated instance (once), close closes exactly it.
+    do {
+        let chromeId = ChromeProfiles.chromeBundleId
+        var rules = Settings.defaultSettings.rules.filter { $0.bundleId == chromeId }
+        for i in rules.indices { rules[i].enabled = true }
+        let fx = engMakeFixture(rules: rules, installed: [("Google Chrome", chromeId)],
+                                start: ref.addingTimeInterval(15), running: [chromeId])
+        fx.engine.tick()
+        engExpect(fx.executor.instanceCalls.count == 1, "profile opens beside main Chrome", &failures)
+        let pid = fx.chrome.trackedPID(profile: "Profile 2")
+        fx.clock.now = ref.addingTimeInterval(9.5 * 3600 + 15)
+        fx.engine.tick()
+        engExpect(pid != nil && fx.executor.closeCalls.map { $0.pid } == [pid],
+                  "close targets exactly the isolated instance", &failures)
+
+        let open = engMakeRule(bundleId: chromeId, action: "open", scope: "chromeProfile:P")
+        let fy = engMakeFixture(rules: [open], installed: [("Google Chrome", chromeId)],
+                                start: ref.addingTimeInterval(15))
+        fy.chrome.launchIsolated(profile: "P", using: fy.executor)
+        fy.engine.tick()
+        engExpect(fy.executor.instanceCalls.count == 1, "already-open profile isn't launched twice", &failures)
+    }
+
+    // 26. A close in its grace period: ticks neither repeat it nor consume the
+    //     day, and undo / audit wait for the real outcome.
+    do {
+        let rule = engMakeRule(bundleId: "com.test.slow", action: "close")
+        let fx = engMakeFixture(rules: [rule], installed: [("Slow", "com.test.slow")],
+                                start: ref, running: ["com.test.slow"])
+        fx.executor.holdCloses = true
+        fx.engine.tick()
+        fx.clock.now += 5
+        fx.engine.tick()
+        fx.engine.recheckDeferred()
+        engExpect(fx.executor.closeCalls.count == 1, "pending close isn't sent again", &failures)
+        engExpect(fx.store.lastRunDay(ruleId: rule.id) == nil, "pending close doesn't consume the day", &failures)
+        engExpect(fx.engine.undo.activeEntries().isEmpty, "no undo before the app closed", &failures)
+
+        fx.executor.finishClose(.deferredBlockedByDialog)
+        fx.clock.now += 200
+        fx.engine.tick()
+        engExpect(fx.executor.closeCalls.count == 1, "late 'blocked' result starts the backoff", &failures)
+        fx.clock.now += 50
+        fx.engine.tick()
+        fx.clock.now += 50
+        fx.engine.tick()
+        engExpect(fx.executor.closeCalls.count == 2, "retried after the backoff", &failures)
+        fx.executor.finishClose(.closed)
+        engExpect(fx.store.lastRunDay(ruleId: rule.id) != nil, "late 'closed' result consumes the day", &failures)
+        engExpect(fx.engine.undo.activeEntries().count == 1, "undo offered once closed", &failures)
         fx.engine.stop()
     }
 

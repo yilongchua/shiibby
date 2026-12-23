@@ -43,6 +43,13 @@ final class MeetingDetector {
         poll()
     }
 
+    var isRunning: Bool { timer != nil }
+
+    /// Follow the settings toggle. Idempotent, like WellnessNudger.
+    func setEnabled(_ on: Bool) {
+        if on { if !isRunning { start() } } else { stop() }
+    }
+
     func stop() {
         timer?.invalidate()
         timer = nil

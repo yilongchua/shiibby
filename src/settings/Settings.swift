@@ -267,7 +267,7 @@ struct BehaviorSettings: Codable, Equatable {
 // MARK: - Top-level settings (schemaVersion + additive migrations, REQ-SCH-15 / REQ-SYS-02)
 
 struct Settings: Codable, Equatable {
-    static let currentSchemaVersion = 1
+    static let currentSchemaVersion = 2
     static let appDirName = "shiibby"
 
     var schemaVersion: Int = Settings.currentSchemaVersion
@@ -305,6 +305,11 @@ struct Settings: Codable, Equatable {
                  action: "open", days: Rule.allDays, time: "09:00"),
             Rule(bundleId: "com.tinyspeck.slackmacgap", displayName: "Slack",
                  action: "close", days: Rule.allDays, time: "18:00"),
+            // Pair for the close rule below: shiibby only closes a Chrome
+            // instance it launched itself, so it needs an open rule too.
+            Rule(bundleId: "com.google.Chrome", displayName: "Google Chrome",
+                 action: "open", days: Rule.weekdayDays, time: "09:00",
+                 scope: "chromeProfile:Profile 2"),
             Rule(bundleId: "com.google.Chrome", displayName: "Google Chrome",
                  action: "close", days: Rule.weekdayDays, time: "18:30",
                  scope: "chromeProfile:Profile 2"),
@@ -329,6 +334,18 @@ struct Settings: Codable, Equatable {
         if s.schemaVersion < 1 {
             s.schemaVersion = 1
         }
+        if s.schemaVersion < 2 {
+            // v2: a profile close rule can only close an instance shiibby
+            // opened. Give each unpaired one a matching open rule, disabled.
+            for (idx, rule) in s.rules.enumerated().reversed()
+            where rule.action == "close" && rule.scope.hasPrefix("chromeProfile")
+                && !s.rules.contains(where: { $0.action == "open" && $0.scope == rule.scope }) {
+                s.rules.insert(Rule(bundleId: rule.bundleId, displayName: rule.displayName,
+                                    action: "open", days: rule.days, time: "09:00",
+                                    scope: rule.scope), at: idx)
+            }
+            s.schemaVersion = 2
+        }
         return s
     }
 
@@ -341,12 +358,16 @@ struct Settings: Codable, Equatable {
     /// engine mutates at runtime (`ruleLastRunDay` via `markFired`,
     /// `schedulePaused` via `setPaused`) comes from `store`, so a stale UI
     /// snapshot can never clobber what the engine wrote since the window
-    /// opened (REQ-SCH-15). The engine only ever *reads* `rules`, so letting
+    /// opened (REQ-SCH-15). Exception: `schedulePaused` is also a settings
+    /// toggle, so when it differs from `pausedBaseline` (what the window last
+    /// showed) the user flipped it and their choice wins. The engine only ever *reads* `rules`, so letting
     /// the snapshot's rules win is safe.
-    static func mergedForSave(_ updated: Settings, engineState store: Settings) -> Settings {
+    static func mergedForSave(_ updated: Settings, engineState store: Settings,
+                              pausedBaseline: Bool? = nil) -> Settings {
         var merged = updated
         merged.ruleLastRunDay = store.ruleLastRunDay
-        merged.schedulePaused = store.schedulePaused
+        let userFlippedPause = pausedBaseline.map { $0 != updated.schedulePaused } ?? false
+        merged.schedulePaused = userFlippedPause ? updated.schedulePaused : store.schedulePaused
         return merged
     }
 

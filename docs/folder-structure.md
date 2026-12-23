@@ -94,7 +94,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 
 | File | Owns | Notes |
 |------|------|-------|
-| `RuleStore.swift` | Rule model (`<app> → open|close → days → HH:MM`, `force`, `maxDefer`, per-rule toggles), `schemaVersion` + additive migrations, JSON persistence, idempotence keys (`rule id + date`), disabled-by-default seed rules | Reference seeds: Slack 09:00 open / 18:00 close daily; Chrome profile close weekdays 18:30 |
+| `RuleStore.swift` | Rule model (`<app> → open|close → days → HH:MM`, `force`, `maxDefer`, per-rule toggles), `schemaVersion` + additive migrations, JSON persistence, idempotence keys (`rule id + date`), disabled-by-default seed rules | Reference seeds: Slack 09:00 open / 18:00 close daily; Chrome profile open 09:00 / close 18:30 weekdays |
 | `AppCatalog.swift` | Live enumeration of installed + running apps (`NSWorkspace`); bundleId ↔ displayName resolution; feeds the rule editor's app picker | REQ-SCH-14. Any app installed after launch appears in the picker with no code change; missing app at fire time → rule pauses `app-not-found`, auto-resumes on reinstall |
 | `ActionRegistry.swift` | ActionHandler registry: v1 registers `open`, `close`; engine dispatches by action string, never a hardcoded switch. Also hosts the ScopeResolver registry (v1: `wholeApp`, `chromeProfile`) | REQ-SCH-15. Future actions (`minimize`, `quit-profile`, …) and scopes = new registrations, engine untouched |
 | `ScheduleEngine.swift` | Wall-clock tick (30 s), fire pipeline orchestration, wake re-anchor + catch-up window (default 10 min, else `missed-during-sleep`) | The ONLY wall-clock-aware module; injectable clock for tests |

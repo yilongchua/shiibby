@@ -43,9 +43,11 @@ struct ActionResult {
 }
 
 /// One dispatchable action. Registered by string key, never switched on.
+/// `perform` must not block the main thread; it calls its completion there
+/// exactly once, possibly synchronously.
 struct ActionHandler {
     let action: String
-    let perform: (ActionContext) -> ActionResult
+    let perform: (ActionContext, @escaping (ActionResult) -> Void) -> Void
 }
 
 /// Resolves scope strings to typed scopes. Registered per-prefix; unknown
@@ -98,12 +100,12 @@ final class ActionRegistry {
     static func makeDefault() -> ActionRegistry {
         let registry = ActionRegistry()
 
-        registry.register(ActionHandler(action: "open") { ctx in
-            openHandler(ctx)
+        registry.register(ActionHandler(action: "open") { ctx, done in
+            done(openHandler(ctx))
         })
 
-        registry.register(ActionHandler(action: "close") { ctx in
-            closeHandler(ctx)
+        registry.register(ActionHandler(action: "close") { ctx, done in
+            closeHandler(ctx, done)
         })
 
         registry.registerScope(ScopeResolver(prefix: "chromeProfile") { raw in
@@ -160,61 +162,71 @@ private func openHandler(_ ctx: ActionContext) -> ActionResult {
     }
 }
 
-private func closeHandler(_ ctx: ActionContext) -> ActionResult {
+private func closeHandler(_ ctx: ActionContext, _ done: @escaping (ActionResult) -> Void) {
     switch ctx.scope {
     case .wholeApp:
-        let result = ctx.executor.close(bundleId: ctx.rule.bundleId, pid: nil, force: ctx.rule.force)
-        switch result {
-        case .closed:
-            return ActionResult(kind: .executed, reason: "closed",
-                                detail: "closed \(ctx.rule.displayName) gracefully",
-                                undo: .reopenApp(bundleId: ctx.rule.bundleId))
-        case .forceKilled:
-            return ActionResult(kind: .executed, reason: "force-killed",
-                                detail: "closed \(ctx.rule.displayName) after force kill (rule opted in)",
-                                undo: .reopenApp(bundleId: ctx.rule.bundleId))
-        case .deferredBlockedByDialog:
-            return ActionResult(kind: .skipped, reason: "blocked-by-dialog",
-                                detail: "\(ctx.rule.displayName) blocked by a dialog; close deferred, never killed",
-                                undo: nil)
-        case .notRunning:
-            return ActionResult(kind: .skipped, reason: "not-running",
-                                detail: "\(ctx.rule.displayName) was not running", undo: nil)
-        case .refusedProtected:
-            return ActionResult(kind: .skipped, reason: "protected",
-                                detail: "\(ctx.rule.bundleId) refused close (protection list, defense in depth)",
-                                undo: nil)
-        case .failed(let reason):
-            return ActionResult(kind: .failed, reason: reason,
-                                detail: "close failed: \(reason)", undo: nil)
+        ctx.executor.close(bundleId: ctx.rule.bundleId, pid: nil, force: ctx.rule.force) { result in
+            done(closeResult(result, ctx))
         }
     case .chromeProfile(let name):
-        let result = ctx.chrome.closeIsolated(profile: name, force: ctx.rule.force, using: ctx.executor)
-        switch result {
-        case .closed:
-            return ActionResult(kind: .executed, reason: "closed",
-                                detail: "closed isolated instance for profile \(name)",
-                                undo: .relaunchIsolatedProfile(name: name))
-        case .forceKilled:
-            return ActionResult(kind: .executed, reason: "force-killed",
-                                detail: "force-killed isolated instance for profile \(name)",
-                                undo: .relaunchIsolatedProfile(name: name))
-        case .deferredBlockedByDialog:
-            return ActionResult(kind: .skipped, reason: "blocked-by-dialog",
-                                detail: "profile \(name) instance blocked by a dialog; close deferred, never killed",
-                                undo: nil)
-        case .notRunning:
-            return ActionResult(kind: .skipped, reason: "not-running",
-                                detail: "profile \(name) isolated instance was not running", undo: nil)
-        case .refusedProtected:
-            return ActionResult(kind: .skipped, reason: "protected",
-                                detail: "profile \(name) refused close (protection list)", undo: nil)
-        case .failed(let reason):
-            return ActionResult(kind: .failed, reason: reason,
-                                detail: "profile close failed: \(reason)", undo: nil)
+        ctx.chrome.closeIsolated(profile: name, force: ctx.rule.force, using: ctx.executor) { result in
+            done(profileCloseResult(result, name))
         }
     case .unknown(let raw):
-        return ActionResult(kind: .skipped, reason: "unknown-scope",
-                            detail: "scope \"\(raw)\" is not supported", undo: nil)
+        done(ActionResult(kind: .skipped, reason: "unknown-scope",
+                          detail: "scope \"\(raw)\" is not supported", undo: nil))
+    }
+}
+
+private func closeResult(_ result: AppExecutor.CloseResult, _ ctx: ActionContext) -> ActionResult {
+    switch result {
+    case .closed:
+        return ActionResult(kind: .executed, reason: "closed",
+                            detail: "closed \(ctx.rule.displayName) gracefully",
+                            undo: .reopenApp(bundleId: ctx.rule.bundleId))
+    case .forceKilled:
+        return ActionResult(kind: .executed, reason: "force-killed",
+                            detail: "closed \(ctx.rule.displayName) after force kill (rule opted in)",
+                            undo: .reopenApp(bundleId: ctx.rule.bundleId))
+    case .deferredBlockedByDialog:
+        return ActionResult(kind: .skipped, reason: "blocked-by-dialog",
+                            detail: "\(ctx.rule.displayName) blocked by a dialog; close deferred, never killed",
+                            undo: nil)
+    case .notRunning:
+        return ActionResult(kind: .skipped, reason: "not-running",
+                            detail: "\(ctx.rule.displayName) was not running", undo: nil)
+    case .refusedProtected:
+        return ActionResult(kind: .skipped, reason: "protected",
+                            detail: "\(ctx.rule.bundleId) refused close (protection list, defense in depth)",
+                            undo: nil)
+    case .failed(let reason):
+        return ActionResult(kind: .failed, reason: reason,
+                            detail: "close failed: \(reason)", undo: nil)
+    }
+}
+
+private func profileCloseResult(_ result: AppExecutor.CloseResult, _ name: String) -> ActionResult {
+    switch result {
+    case .closed:
+        return ActionResult(kind: .executed, reason: "closed",
+                            detail: "closed isolated instance for profile \(name)",
+                            undo: .relaunchIsolatedProfile(name: name))
+    case .forceKilled:
+        return ActionResult(kind: .executed, reason: "force-killed",
+                            detail: "force-killed isolated instance for profile \(name)",
+                            undo: .relaunchIsolatedProfile(name: name))
+    case .deferredBlockedByDialog:
+        return ActionResult(kind: .skipped, reason: "blocked-by-dialog",
+                            detail: "profile \(name) instance blocked by a dialog; close deferred, never killed",
+                            undo: nil)
+    case .notRunning:
+        return ActionResult(kind: .skipped, reason: "not-running",
+                            detail: "profile \(name) isolated instance was not running", undo: nil)
+    case .refusedProtected:
+        return ActionResult(kind: .skipped, reason: "protected",
+                            detail: "profile \(name) refused close (protection list)", undo: nil)
+    case .failed(let reason):
+        return ActionResult(kind: .failed, reason: reason,
+                            detail: "profile close failed: \(reason)", undo: nil)
     }
 }

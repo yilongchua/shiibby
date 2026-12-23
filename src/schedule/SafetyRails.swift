@@ -39,6 +39,9 @@ struct RailSignals {
     var isRunning: (String) -> Bool            // target app running right now?
     var meetingActive: () -> Bool              // stub false in Phase 3
     var isUserTyping: () -> Bool               // CGEventSource keydown within 3 s
+    /// Profile-scoped rules: is THIS profile's isolated instance running?
+    /// nil = not profile-scoped, use `isRunning` (whole app).
+    var isolatedInstanceRunning: (Rule) -> Bool? = { _ in nil }
 }
 
 /// CONTRACTUAL evaluation order (docs/wireframes.md §6 pipeline):
@@ -169,7 +172,10 @@ final class SafetyRails {
                                               detail: "\(rule.displayName) is not running; nothing to close")) {
                 return done
             }
-        } else if rule.action == "open" && signals.isRunning(rule.bundleId) {
+        } else if rule.action == "open"
+                    && (signals.isolatedInstanceRunning(rule) ?? signals.isRunning(rule.bundleId)) {
+            // The user's main Chrome being open must not block opening a
+            // managed profile, which is a separate process (REQ-SCH-04).
             if let done = decide(RailDecision(rail: "target", outcome: .skip,
                                               reason: "already-open",
                                               detail: "\(rule.displayName) is already open")) {

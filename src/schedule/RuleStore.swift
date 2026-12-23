@@ -7,7 +7,7 @@ import Foundation
 /// are applied by `Settings.load`; this store never invents a parallel model.
 ///
 /// Reference seeds (Slack 09:00 open / 18:00 close daily, Chrome Profile 2
-/// close weekdays 18:30) ship DISABLED via `Settings.defaultSettings` — a
+/// open 09:00 / close 18:30 weekdays) ship DISABLED via `Settings.defaultSettings` — a
 /// fresh install shows them but nothing fires until the user enables them.
 final class RuleStore {
     enum StoreError: Error { case ruleNotFound }

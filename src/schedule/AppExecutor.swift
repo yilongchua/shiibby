@@ -26,7 +26,10 @@ protocol AppExecuting {
     /// instance — mechanism A: that exact process only, never any other
     /// Chrome process). Graceful `terminate()` first; `SIGKILL` only when
     /// `force` is true AND the app survived the grace period.
-    func close(bundleId: String, pid: pid_t?, force: Bool) -> AppExecutor.CloseResult
+    /// Must not block; `completion` arrives on the main thread exactly once,
+    /// possibly synchronously.
+    func close(bundleId: String, pid: pid_t?, force: Bool,
+               completion: @escaping (AppExecutor.CloseResult) -> Void)
 
     func isRunning(bundleId: String) -> Bool
     func isPIDAlive(_ pid: pid_t) -> Bool
@@ -138,9 +141,15 @@ final class AppExecutor: AppExecuting {
     /// - Parameter pid: optional specific process (Chrome isolated instance,
     ///   mechanism A). When given, that exact process is terminated — never
     ///   any other Chrome process.
-    func close(bundleId: String, pid: pid_t? = nil, force: Bool = false) -> CloseResult {
+    ///
+    /// Never blocks: the grace period is polled from a main-runloop timer, so
+    /// the pet and menus keep running. Call on the main thread; `completion`
+    /// arrives there exactly once (synchronously when there is nothing to
+    /// wait for).
+    func close(bundleId: String, pid: pid_t? = nil, force: Bool = false,
+               completion: @escaping (CloseResult) -> Void) {
         if protectionCheck(bundleId) {
-            return .refusedProtected
+            return completion(.refusedProtected)
         }
 
         let target: NSRunningApplication?
@@ -152,53 +161,49 @@ final class AppExecutor: AppExecuting {
         }
 
         guard let app = target, !app.isTerminated else {
-            return .notRunning
+            return completion(.notRunning)
+        }
+
+        // SIGKILL the exact process we pointed at (rule opted in).
+        let forceKill = {
+            kill(app.processIdentifier, SIGKILL)
+            AppExecutor.waitForExit(app: app, seconds: 2) { _ in completion(.forceKilled) }
         }
 
         // Graceful first: a polite quit request. The app can save documents,
         // show "unsaved changes", or refuse.
         guard app.terminate() else {
             // terminate() rejected: the app may already be gone or mid-quit.
-            if !AppExecutor.processExists(app.processIdentifier) { return .closed }
-            if force {
-                kill(app.processIdentifier, SIGKILL)
-                _ = waitForExit(app: app, seconds: 2)
-                return .forceKilled
-            }
-            return .failed("terminate-request-rejected:\(bundleId)")
+            if !AppExecutor.processExists(app.processIdentifier) { return completion(.closed) }
+            if force { return forceKill() }
+            return completion(.failed("terminate-request-rejected:\(bundleId)"))
         }
 
-        if waitForExit(app: app, seconds: Self.gracePeriodSeconds) {
-            return .closed
+        AppExecutor.waitForExit(app: app, seconds: Self.gracePeriodSeconds) { exited in
+            if exited { return completion(.closed) }
+            // Grace expired and the app is still alive (likely a dialog).
+            if force { return forceKill() }
+            completion(.deferredBlockedByDialog)
         }
-
-        // Grace expired and the app is still alive (likely a dialog).
-        if force {
-            // Opt-in kill: SIGKILL the exact process we pointed at.
-            kill(app.processIdentifier, SIGKILL)
-            _ = waitForExit(app: app, seconds: 2)
-            return .forceKilled
-        }
-        return .deferredBlockedByDialog
     }
 
-    /// Poll until the process is gone or the deadline passes.
+    /// Poll from the main runloop until the process is gone (true) or
+    /// `seconds` pass (false).
     ///
-    /// Uses `kill(pid, 0)` as the ground truth: `NSRunningApplication
-    /// .isTerminated` is refreshed via main-queue NSWorkspace notifications,
-    /// which cannot be delivered while this (possibly main-thread) poll loop
-    /// sleeps — live-spike finding 2026-12-11: graceful closes of Chrome and
-    /// Calculator both actually exited in <1 s yet `isTerminated` stayed
-    /// false for the whole 10 s grace period. `isTerminated` is still checked
-    /// as a fast path.
-    private func waitForExit(app: NSRunningApplication, seconds: TimeInterval) -> Bool {
+    /// `kill(pid, 0)` is the ground truth: `isTerminated` can lag behind an
+    /// actual exit (live-spike finding 2026-12-11), so it is only a fast path.
+    /// Uptime, not wall clock: time asleep must not use up the grace period.
+    private static func waitForExit(app: NSRunningApplication, seconds: TimeInterval,
+                                    completion: @escaping (Bool) -> Void) {
         let pid = app.processIdentifier
-        let deadline = Date().addingTimeInterval(seconds)
-        while Date() < deadline {
-            if app.isTerminated || !AppExecutor.processExists(pid) { return true }
-            Thread.sleep(forTimeInterval: 0.25)
+        let deadline = ProcessInfo.processInfo.systemUptime + seconds
+        let timer = Timer(timeInterval: 0.25, repeats: true) { t in
+            let exited = app.isTerminated || !processExists(pid)
+            guard exited || ProcessInfo.processInfo.systemUptime >= deadline else { return }
+            t.invalidate()
+            completion(exited)
         }
-        return app.isTerminated || !AppExecutor.processExists(pid)
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     /// POSIX process existence — runloop-independent ground truth.

@@ -48,8 +48,27 @@ final class ScheduleEngine {
     private let railsOverride: SafetyRails?
     private var tickTimer: Timer?
     private var recheckTimer: Timer?
-    /// ruleId → when the current deferral episode started (typing cap).
-    private var deferredSince: [UUID: Date] = [:]
+    /// While a deferral is live, `lastSeen` moves every recheck; a gap longer
+    /// than this (or the catch-up window) means the Mac slept through it.
+    static let deferralGapFloor: TimeInterval = 60
+    /// Save-dialog retries: wait between attempts, and give up for the day
+    /// after this many retries (each attempt re-sends the quit request).
+    static let blockedRetryInterval: TimeInterval = 300
+    static let maxBlockedRetries = 3
+
+    /// A rule that reached its fire time today but is being held.
+    private struct Deferral {
+        let day: String             // local day the held run belongs to
+        var reason: String          // last audited reason (spam control)
+        var lastSeen: Date
+        var typingSince: Date?      // typing cap counts typing time only
+        var retryAt: Date?          // save-dialog backoff
+        var blockedAttempts = 0
+    }
+    private var deferrals: [UUID: Deferral] = [:]
+    /// Rules whose action is still running (a close waiting out its grace
+    /// period); ticks leave them alone until it completes.
+    private var inFlight: Set<UUID> = []
     /// ruleIds paused because their target app is missing (REQ-SCH-14);
     /// auto-resume when the app reappears. NOT consumed for the day.
     private var pausedMissingApp: Set<UUID> = []
@@ -97,11 +116,17 @@ final class ScheduleEngine {
         let ex = executor
         let meeting = meetingActiveProvider
         let typing = typingProvider
+        let chrome = self.chrome
+        let registry = self.registry
         return SafetyRails(signals: RailSignals(
             isInstalled: { bundleId in cat.isInstalled(bundleId: bundleId) },
             isRunning: { bundleId in ex.isRunning(bundleId: bundleId) },
             meetingActive: { meeting() },
-            isUserTyping: { typing() }))
+            isUserTyping: { typing() },
+            isolatedInstanceRunning: { rule in
+                guard case .chromeProfile(let name) = registry.resolveScope(rule.scope) else { return nil }
+                return chrome.isolatedInstanceRunning(profile: name, using: ex)
+            }))
     }
 
     // MARK: lifecycle
@@ -158,9 +183,9 @@ final class ScheduleEngine {
     /// are pending — wireframes.md §6 rail 4).
     func recheckDeferred() {
         let now = clock.now
-        for id in Array(deferredSince.keys) {
+        for id in Array(deferrals.keys) {
             guard let rule = store.rule(id: id) else {
-                deferredSince.removeValue(forKey: id)
+                deferrals.removeValue(forKey: id)
                 continue
             }
             evaluateRule(rule, now: now)
@@ -184,7 +209,7 @@ final class ScheduleEngine {
     }
 
     private func updateRecheckTimer() {
-        if deferredSince.isEmpty {
+        if deferrals.isEmpty {
             recheckTimer?.invalidate(); recheckTimer = nil
         } else if recheckTimer == nil {
             let t = Timer(timeInterval: Self.recheckInterval, repeats: true) { [weak self] _ in
@@ -198,20 +223,39 @@ final class ScheduleEngine {
     // MARK: per-rule evaluation
 
     private func evaluateRule(_ rule: Rule, now: Date) {
+        guard !inFlight.contains(rule.id) else { return }
         guard !store.settings.schedulePaused else { return }
-        guard rule.enabled else { return }
+        guard rule.enabled else {
+            deferrals.removeValue(forKey: rule.id)
+            return
+        }
         guard !pausedMissingApp.contains(rule.id) else { return }
 
         let dayKey = dayFormatter.string(from: now)
+        // A held run never leaks into the next day (its typing cap and
+        // retry count would otherwise apply to a fresh fire time).
+        if let held = deferrals[rule.id], held.day != dayKey {
+            deferrals.removeValue(forKey: rule.id)
+            audit.append(rail: "engine", outcome: "skip", reason: "deferral-expired",
+                         action: "\(rule.action) \(rule.displayName) was still held at midnight; dropped",
+                         rule: rule, at: now)
+        }
         // Idempotence: at most one run per rule per local day (REQ-SCH-01).
         guard store.lastRunDay(ruleId: rule.id) != dayKey else { return }
         guard let fireDate = fireDateToday(rule: rule, now: now) else { return }
         guard now >= fireDate else { return }
 
         // Missed-run policy: within catch-up → run late; beyond → skip.
+        // A rule we are actively holding (meeting / typing / save dialog)
+        // was not missed, however long the hold: only a gap in our own
+        // rechecks (the Mac slept) counts against it.
+        let held = deferrals[rule.id]
         let elapsed = now.timeIntervalSince(fireDate)
         let catchUp = TimeInterval(store.settings.catchUpMinutes) * 60
-        if elapsed > catchUp {
+        let missed = held.map { now.timeIntervalSince($0.lastSeen) > max(catchUp, Self.deferralGapFloor) }
+            ?? (elapsed > catchUp)
+        if missed {
+            deferrals.removeValue(forKey: rule.id)
             store.markFired(ruleId: rule.id, day: dayKey)
             audit.append(rail: "engine", outcome: "skip", reason: "missed-during-sleep",
                          action: "fire time \(rule.time) passed by \(Int(elapsed / 60)) min "
@@ -220,26 +264,33 @@ final class ScheduleEngine {
             return
         }
 
-        let deferElapsed = deferredSince[rule.id].map { now.timeIntervalSince($0) } ?? 0
+        // Waiting out a save dialog: stay held until the next attempt.
+        if let retryAt = held?.retryAt, now < retryAt {
+            deferrals[rule.id]?.lastSeen = now
+            return
+        }
+
+        let deferElapsed = held?.typingSince.map { now.timeIntervalSince($0) } ?? 0
         let evaluation = rails.evaluate(rule: rule,
                                         protectedBundleIds: store.settings.protectedBundleIds,
                                         deferElapsed: deferElapsed)
 
         switch evaluation.verdict {
         case .execute:
-            deferredSince.removeValue(forKey: rule.id)
             auditDecisions(evaluation, rule: rule, now: now)
-            if elapsed > Self.tickInterval {
+            if held == nil && elapsed > Self.tickInterval {
                 audit.append(rail: "engine", outcome: "pass", reason: "ran-late",
                              action: "fire time \(rule.time) passed by \(Int(elapsed)) s; "
                                 + "running late (within catch-up window)",
                              rule: rule, at: now)
             }
-            dispatch(rule: rule, evaluation: evaluation, now: now)
-            store.markFired(ruleId: rule.id, day: dayKey)
+            inFlight.insert(rule.id)
+            dispatch(rule: rule, now: now) { [weak self] result in
+                self?.finish(rule: rule, day: dayKey, result: result)
+            }
 
         case .skip(let reason):
-            deferredSince.removeValue(forKey: rule.id)
+            deferrals.removeValue(forKey: rule.id)
             auditDecisions(evaluation, rule: rule, now: now)
             if reason == "app-not-found" {
                 // REQ-SCH-14: pause the rule; auto-resume when the app
@@ -252,22 +303,62 @@ final class ScheduleEngine {
                 store.markFired(ruleId: rule.id, day: dayKey)
             }
 
-        case .defer:
-            // Audit the deferral once per episode; later rechecks stay
-            // silent until the verdict resolves (audit-spam control).
-            if deferredSince[rule.id] == nil {
-                deferredSince[rule.id] = now
+        case .defer(let reason, _):
+            // Audit once per reason; later rechecks stay silent until the
+            // reason changes or the verdict resolves (audit-spam control).
+            if held?.reason != reason {
                 auditDecisions(evaluation, rule: rule, now: now)
             }
+            var next = held ?? Deferral(day: dayKey, reason: reason, lastSeen: now)
+            next.reason = reason
+            next.lastSeen = now
+            next.retryAt = nil
+            next.typingSince = reason == "user-typing" ? (next.typingSince ?? now) : nil
+            deferrals[rule.id] = next
 
         case .logOnly(let reason):
-            deferredSince.removeValue(forKey: rule.id)
+            deferrals.removeValue(forKey: rule.id)
             auditDecisions(evaluation, rule: rule, now: now)
             audit.append(rail: "engine", outcome: "log-only", reason: reason,
                          action: evaluation.intent + " (dry-run — nothing executed)",
                          rule: rule, at: now)
             store.markFired(ruleId: rule.id, day: dayKey)
         }
+    }
+
+    /// The dispatched action is done: consume the day, or keep holding a
+    /// close that a save dialog blocked.
+    private func finish(rule: Rule, day: String, result: ActionResult?) {
+        inFlight.remove(rule.id)
+        if result?.reason == "blocked-by-dialog", holdForRetry(rule: rule, day: day) {
+            // day NOT consumed — retried after the backoff
+        } else {
+            deferrals.removeValue(forKey: rule.id)
+            store.markFired(ruleId: rule.id, day: day)
+        }
+        updateRecheckTimer()
+    }
+
+    /// A close blocked by a save dialog stays held and is retried after a
+    /// backoff. Returns false once the retries are used up.
+    private func holdForRetry(rule: Rule, day: String) -> Bool {
+        // The close waited out its grace period first: re-read the clock.
+        let now = clock.now
+        var held = deferrals[rule.id] ?? Deferral(day: day, reason: "blocked-by-dialog", lastSeen: now)
+        guard held.blockedAttempts < Self.maxBlockedRetries else {
+            audit.append(rail: "engine", outcome: "skip", reason: "blocked-gave-up",
+                         action: "\(rule.displayName) still blocked by a dialog after "
+                            + "\(Self.maxBlockedRetries) retries; giving up for today",
+                         rule: rule, at: now)
+            return false
+        }
+        held.blockedAttempts += 1
+        held.reason = "blocked-by-dialog"
+        held.lastSeen = now
+        held.typingSince = nil
+        held.retryAt = now.addingTimeInterval(Self.blockedRetryInterval)
+        deferrals[rule.id] = held
+        return true
     }
 
     private func auditDecisions(_ evaluation: RailEvaluation, rule: Rule, now: Date) {
@@ -279,27 +370,31 @@ final class ScheduleEngine {
 
     // MARK: dispatch (registry lookup — never a per-app switch)
 
-    private func dispatch(rule: Rule, evaluation: RailEvaluation, now: Date) {
+    /// `completion` gets nil when nothing could be dispatched.
+    private func dispatch(rule: Rule, now: Date, completion: @escaping (ActionResult?) -> Void) {
         guard let handler = registry.handler(for: rule.action) else {
             audit.append(rail: "engine", outcome: "skip", reason: "unknown-action",
                          action: "no handler registered for action \"\(rule.action)\"; skipped",
                          rule: rule, at: now)
-            return
+            return completion(nil)
         }
         let scope = registry.resolveScope(rule.scope)
         if case .unknown(let raw) = scope {
             audit.append(rail: "engine", outcome: "skip", reason: "unknown-scope",
                          action: "no resolver for scope \"\(raw)\"; skipped",
                          rule: rule, at: now)
-            return
+            return completion(nil)
         }
         let ctx = ActionContext(rule: rule, scope: scope, executor: executor,
                                 chrome: chrome, now: now)
-        let result = handler.perform(ctx)
-        audit.append(rail: "execute", outcome: result.kind.rawValue, reason: result.reason,
-                     action: result.detail, rule: rule, at: now)
-        if let plan = result.undo {
-            offerUndo(plan: plan, rule: rule)
+        handler.perform(ctx) { [weak self] result in
+            guard let self = self else { return }
+            self.audit.append(rail: "execute", outcome: result.kind.rawValue, reason: result.reason,
+                              action: result.detail, rule: rule, at: self.clock.now)
+            if let plan = result.undo {
+                self.offerUndo(plan: plan, rule: rule)
+            }
+            completion(result)
         }
     }
 

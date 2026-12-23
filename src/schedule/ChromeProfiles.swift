@@ -127,20 +127,26 @@ final class ChromeProfiles {
     /// Terminate exactly the isolated instance shiibby launched for this
     /// profile (mechanism A). Refuses when no PID is tracked — never touches
     /// the user's main Chrome or any untracked process.
-    func closeIsolated(profile: String, force: Bool, using executor: AppExecuting) -> AppExecutor.CloseResult {
+    func closeIsolated(profile: String, force: Bool, using executor: AppExecuting,
+                       completion: @escaping (AppExecutor.CloseResult) -> Void) {
         guard let pid = isolatedPIDs[profile] else {
-            return .failed("no-tracked-pid: shiibby has not launched this profile's isolated instance "
-                + "(safety: never terminate a Chrome process shiibby did not launch)")
+            return completion(.failed("no-tracked-pid: shiibby has not launched this profile's isolated instance "
+                + "(safety: never terminate a Chrome process shiibby did not launch)"))
         }
         guard executor.isPIDAlive(pid) else {
             isolatedPIDs.removeValue(forKey: profile)
-            return .notRunning
+            return completion(.notRunning)
         }
-        let result = executor.close(bundleId: ChromeProfiles.chromeBundleId, pid: pid, force: force)
-        if case .closed = result { isolatedPIDs.removeValue(forKey: profile) }
-        if case .forceKilled = result { isolatedPIDs.removeValue(forKey: profile) }
-        if case .notRunning = result { isolatedPIDs.removeValue(forKey: profile) }
-        return result
+        executor.close(bundleId: ChromeProfiles.chromeBundleId, pid: pid, force: force) { [weak self] result in
+            switch result {
+            case .closed, .forceKilled, .notRunning:
+                // The profile may have been relaunched while we waited.
+                if self?.isolatedPIDs[profile] == pid { self?.isolatedPIDs.removeValue(forKey: profile) }
+            case .deferredBlockedByDialog, .refusedProtected, .failed:
+                break
+            }
+            completion(result)
+        }
     }
 
     /// Forget a tracked PID (e.g. the instance was closed externally).

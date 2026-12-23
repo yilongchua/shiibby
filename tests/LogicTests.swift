@@ -101,6 +101,22 @@ func runWellnessNudgerTests() -> [String] {
     nudger.check()
     expect(nudges.count == 1, "no double-fire within interval", &f)
 
+    // 7. Settings toggles start/stop nudges and meeting detection.
+    nudger.setEnabled(false)
+    expect(!nudger.isActive, "nudges off → timer never starts", &f)
+    nudger.setEnabled(true)
+    nudger.setEnabled(true)
+    expect(nudger.isActive, "nudges on → running", &f)
+    nudger.setEnabled(false)
+    expect(!nudger.isActive, "nudges off again → stopped", &f)
+
+    let detector = MeetingDetector()
+    detector.configure(targetBundleIds: [], patterns: [])   // no target app → inert polls
+    detector.setEnabled(true)
+    expect(detector.isRunning, "meeting detection on → running", &f)
+    detector.setEnabled(false)
+    expect(!detector.isRunning, "meeting detection off → stopped", &f)
+
     return f
 }
 
@@ -112,10 +128,10 @@ func runSettingsTests() -> [String] {
     let store = tmp.appendingPathComponent("settings.json")
     defer { try? FileManager.default.removeItem(at: tmp) }
 
-    // 1. Defaults: schemaVersion 1, three disabled reference rules.
+    // 1. Defaults: schemaVersion 2, four disabled reference rules.
     let defaults = Settings.defaultSettings
-    expect(defaults.schemaVersion == 1, "schemaVersion == 1", &f)
-    expect(defaults.rules.count == 3, "3 reference rules", &f)
+    expect(defaults.schemaVersion == 2, "schemaVersion == 2", &f)
+    expect(defaults.rules.count == 4, "4 reference rules", &f)
     expect(defaults.rules.allSatisfy { !$0.enabled }, "reference rules ship disabled", &f)
     expect(defaults.protectedBundleIds.contains("com.apple.Terminal"), "Terminal protected by default", &f)
     expect(defaults.behavior.iconPerching, "icon perching on by default", &f)
@@ -161,6 +177,21 @@ func runSettingsTests() -> [String] {
     let migrated = Settings.migrate(old)
     expect(migrated.schemaVersion == Settings.currentSchemaVersion, "migrated to current version", &f)
 
+    // 4b. v1 → v2: an unpaired Chrome profile close rule gains a disabled
+    //     open rule; existing rules are untouched; reloading adds nothing.
+    var v1 = Settings()
+    v1.schemaVersion = 1
+    v1.rules = Settings.defaultSettings.rules.filter { !($0.action == "open" && $0.scope.hasPrefix("chromeProfile")) }
+    v1.rules[2].enabled = true
+    let v2 = Settings.migrate(v1)
+    let added = v2.rules.filter { r in !v1.rules.contains { $0.id == r.id } }
+    expect(added.count == 1 && added.first?.action == "open"
+           && added.first?.scope == v1.rules[2].scope && added.first?.enabled == false,
+           "v2 adds one disabled matching open rule", &f)
+    expect(v2.rules.filter { r in v1.rules.contains { $0.id == r.id } } == v1.rules,
+           "v2 keeps existing rules unchanged", &f)
+    expect(Settings.migrate(v2) == v2, "v2 migration is idempotent", &f)
+
     // 5. Rule day labels.
     expect(Rule(bundleId: "x", displayName: "X", action: "open",
                 days: Rule.allDays, time: "09:00").daysLabel == "daily", "daily label", &f)
@@ -184,6 +215,17 @@ func runSettingsTests() -> [String] {
     expect(merged.catchUpMinutes == 20, "UI catch-up window survives", &f)
     expect(merged.ruleLastRunDay == engineState.ruleLastRunDay, "engine idempotence marks preserved", &f)
     expect(merged.schedulePaused, "engine pause state preserved", &f)
+
+    // 7. "Schedule paused" toggle: a user flip wins; an untouched toggle never
+    //    clobbers a pause made from the menu bar while the window was open.
+    var pausedUI = base
+    pausedUI.schedulePaused = true
+    expect(Settings.mergedForSave(pausedUI, engineState: base, pausedBaseline: false).schedulePaused,
+           "pause flipped in settings is saved", &f)
+    expect(!Settings.mergedForSave(base, engineState: engineState, pausedBaseline: true).schedulePaused,
+           "resume flipped in settings is saved", &f)
+    expect(Settings.mergedForSave(base, engineState: engineState, pausedBaseline: false).schedulePaused,
+           "untouched toggle keeps the menu-bar pause", &f)
 
     return f
 }

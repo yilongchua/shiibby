@@ -104,7 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 || self.bubbles.suppressFocusHidden
         }
         petController.wellness = wellness
-        wellness.start()
+        wellness.setEnabled(settings.behavior.nudgesEnabled)
 
         // Meeting detection → MeetingState (60 s debounce) → choreography.
         meetingState.onChange = { [weak self] active in
@@ -115,15 +115,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.petController.handleMeetingEnd()
             }
         }
-        meetingDetector.configure(targetBundleIds: ["com.tinyspeck.slackmacgap"],
-                                  patterns: settings.behavior.meetingPatterns)
         meetingDetector.onSignal = { [weak self] in
             self?.meetingState.noteActiveSignal()
         }
-        if settings.behavior.meetingDetectionEnabled {
-            meetingDetector.start()
-        }
         petController.meetingState = meetingState
+        applyMeetingDetection(settings.behavior)
 
         // Status-bar wiring (exactly four top-level items).
         statusBar.onSettings = { [weak self] in self?.openSettings() }
@@ -193,6 +189,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setupSchedule()
 
         NSLog("shiibby: launched (pid \(ProcessInfo.processInfo.processIdentifier))")
+    }
+
+    /// REQ-MTG-01: detection follows the "Meeting auto-hide" toggle, at launch
+    /// and on every save. Turning it off mid-meeting brings the pet back now
+    /// instead of leaving it hidden (a manual meeting is left alone).
+    private func applyMeetingDetection(_ behavior: BehaviorSettings) {
+        meetingDetector.configure(targetBundleIds: ["com.tinyspeck.slackmacgap"],
+                                  patterns: behavior.meetingPatterns)
+        meetingDetector.setEnabled(behavior.meetingDetectionEnabled)
+        if !behavior.meetingDetectionEnabled && !meetingState.isManual {
+            meetingState.endMeeting()
+        }
     }
 
     // MARK: - schedule wiring
@@ -381,7 +389,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - settings window
 
     func openSettings() {
-        if let win = settingsWindow {
+        // A closed window is rebuilt so it never reopens with stale values
+        // (e.g. the schedule was paused from the menu bar meanwhile).
+        if let win = settingsWindow, win.isVisible || win.isMiniaturized {
             win.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -393,20 +403,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         win.title = "shiibby settings"
         win.isReleasedWhenClosed = false
         win.center()
+        let snapshot = ruleStore?.settings ?? settings!
+        var pausedBaseline = snapshot.schedulePaused
         let host = NSHostingView(rootView: SettingsRootView(
-            settings: settings,
+            settings: snapshot,
             onSave: { [weak self] updated in
             guard let self else { return }
             // User-owned fields (rules incl. the enable checkboxes, chat,
             // behavior, catch-up, protection list) come from the UI snapshot;
-            // engine-mutated state (idempotence marks, pause) comes from the
-            // LIVE store so a stale window can't clobber it. See
+            // engine-mutated state (idempotence marks, and pause unless the
+            // user flipped its toggle here) comes from the LIVE store so a
+            // stale window can't clobber it. See
             // Settings.mergedForSave.
             var merged = updated
             if let store = self.ruleStore {
-                merged = Settings.mergedForSave(updated, engineState: store.settings)
+                merged = Settings.mergedForSave(updated, engineState: store.settings,
+                                                pausedBaseline: pausedBaseline)
+                let wasPaused = store.settings.schedulePaused
                 try? store.replace(merged)
+                if merged.schedulePaused != wasPaused {
+                    self.scheduleEngine?.setPaused(merged.schedulePaused)   // audits the change
+                }
             }
+            pausedBaseline = updated.schedulePaused
             self.settings = merged
             self.petController.applySettings(merged)
             // REQ-BEH-09: start/stop the desktop-icon AX poll with the toggle so
@@ -414,6 +433,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if merged.behavior.iconPerching { self.desktopIcons.start() } else { self.desktopIcons.stop() }
             // REQ-BEH-12: keep-awake follows the toggle on every save.
             self.keepAwake.setActive(merged.behavior.keepAwakeEnabled)
+            self.wellness.setEnabled(merged.behavior.nudgesEnabled)
+            self.applyMeetingDetection(merged.behavior)
             self.chatRegistry?.updateSettings(merged.chat)
             self.chatUI?.updateSettings(merged.chat)
             if merged.chat.enabled {

@@ -42,6 +42,12 @@ final class WellnessNudger {
         RunLoop.main.add(timer!, forMode: .common)
     }
 
+    /// Follow the settings toggle. Idempotent: saving unrelated settings
+    /// never restarts a running timer.
+    func setEnabled(_ on: Bool) {
+        if on { if !isActive { start() } } else { stop() }
+    }
+
     func stop() {
         timer?.invalidate()
         timer = nil
