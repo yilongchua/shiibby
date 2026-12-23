@@ -140,6 +140,11 @@ final class ScheduleEngine {
         }
         RunLoop.main.add(t, forMode: .common)
         tickTimer = t
+        if let notice = store.loadNotice {
+            audit.append(rail: "settings", outcome: store.isReadOnly ? "skip" : "recovered",
+                         reason: store.isReadOnly ? "newer-schema" : "settings-recovered",
+                         action: notice.text, at: clock.now)
+        }
         tick()
     }
 
@@ -164,6 +169,7 @@ final class ScheduleEngine {
 
     /// One full evaluation pass. Public so tests drive it with a fake clock.
     func tick() {
+        guard !store.isReadOnly else { return }   // settings from a newer shiibby (REQ-SYS-06)
         tickCount += 1
         // REQ-SCH-14: keep the catalog live so apps installed after launch
         // appear without a restart (also whenever some rule's target is
@@ -182,6 +188,7 @@ final class ScheduleEngine {
     /// Fast re-evaluation of deferred rules (2 s cadence while deferrals
     /// are pending — wireframes.md §6 rail 4).
     func recheckDeferred() {
+        guard !store.isReadOnly else { return }
         let now = clock.now
         for id in Array(deferrals.keys) {
             guard let rule = store.rule(id: id) else {

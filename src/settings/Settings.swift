@@ -91,6 +91,15 @@ struct Rule: Codable, Equatable, Identifiable {
         typingDefer = try c.decodeIfPresent(Bool.self, forKey: .typingDefer) ?? true
         meetingGuard = try c.decodeIfPresent(Bool.self, forKey: .meetingGuard) ?? true
         dryRun = try c.decodeIfPresent(Bool.self, forKey: .dryRun) ?? false
+
+        // A rule that could never fire (or would crash the day label) is
+        // malformed too: report it instead of keeping it silently dead.
+        func reject(_ key: CodingKeys) -> DecodingError {
+            .dataCorruptedError(forKey: key, in: c, debugDescription: "out of range")
+        }
+        if bundleId.isEmpty { throw reject(.bundleId) }
+        if ScheduleEngine.parseTime(time) == nil { throw reject(.time) }
+        if !days.allSatisfy(Rule.allDays.contains) { throw reject(.days) }
     }
 
     func encode(to encoder: Encoder) throws {
@@ -317,14 +326,12 @@ struct Settings: Codable, Equatable {
         return s
     }
 
-    // MARK: load / migrate / save
+    // MARK: load / migrate / encode
 
+    /// Read-only convenience; see `SettingsFile.load` for what went wrong.
+    /// Writing goes through `RuleStore`, the single writer.
     static func load(from url: URL = storeURL) -> Settings {
-        guard let data = try? Data(contentsOf: url),
-              let decoded = try? JSONDecoder().decode(Settings.self, from: data) else {
-            return defaultSettings
-        }
-        return migrate(decoded)
+        SettingsFile.load(from: url).settings
     }
 
     /// Additive migrations only: bump version, fill new fields with defaults.
@@ -371,12 +378,10 @@ struct Settings: Codable, Equatable {
         return merged
     }
 
-    func save(to url: URL = storeURL) throws {
-        try Settings.ensureDirs()
+    func encoded() throws -> Data {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try enc.encode(self)
-        try data.write(to: url, options: [.atomic])
+        return try enc.encode(self)
     }
 
     // MARK: Codable (tolerant)
@@ -390,15 +395,32 @@ struct Settings: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        schemaVersion = try c.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Settings.currentSchemaVersion
-        rules = try c.decodeIfPresent([Rule].self, forKey: .rules) ?? []
-        protectedBundleIds = try c.decodeIfPresent([String].self, forKey: .protectedBundleIds)
-            ?? Settings.defaultSettings.protectedBundleIds
-        catchUpMinutes = try c.decodeIfPresent(Int.self, forKey: .catchUpMinutes) ?? 10
-        schedulePaused = try c.decodeIfPresent(Bool.self, forKey: .schedulePaused) ?? false
-        ruleLastRunDay = try c.decodeIfPresent([String: String].self, forKey: .ruleLastRunDay) ?? [:]
-        chat = try c.decodeIfPresent(ChatSettings.self, forKey: .chat) ?? ChatSettings()
-        behavior = try c.decodeIfPresent(BehaviorSettings.self, forKey: .behavior) ?? BehaviorSettings()
+        let problems = decoder.userInfo[SettingsDecodeProblems.key] as? SettingsDecodeProblems
+
+        // Each field stands alone: a bad one is reported and keeps its default.
+        func read<T: Decodable>(_ key: CodingKeys, or fallback: T) -> T {
+            do {
+                return try c.decodeIfPresent(T.self, forKey: key) ?? fallback
+            } catch {
+                problems?.damagedFields.insert(key.rawValue)
+                problems?.messages.append("The \"\(key.rawValue)\" section could not be read.")
+                return fallback
+            }
+        }
+        schemaVersion = read(.schemaVersion, or: Settings.currentSchemaVersion)
+        let entries: [LossyRule] = read(.rules, or: [])
+        rules = entries.compactMap(\.rule)
+        for (index, entry) in entries.enumerated() {
+            guard let problem = entry.problem else { continue }
+            let name = entry.label.map { " (\($0))" } ?? ""
+            problems?.messages.append("Rule \(index + 1)\(name) was skipped: \(problem).")
+        }
+        protectedBundleIds = read(.protectedBundleIds, or: Settings.defaultSettings.protectedBundleIds)
+        catchUpMinutes = read(.catchUpMinutes, or: 10)
+        schedulePaused = read(.schedulePaused, or: false)
+        ruleLastRunDay = read(.ruleLastRunDay, or: [:])
+        chat = read(.chat, or: ChatSettings())
+        behavior = read(.behavior, or: BehaviorSettings())
     }
 
     func encode(to encoder: Encoder) throws {

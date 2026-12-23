@@ -13,7 +13,6 @@ final class BubbleManager {
     }
 
     private var panel: BubblePanel?
-    private var textView: NSTextField?
     private var queue: [Bubble] = []
     private var dismissTimer: Timer?
     private var current: Bubble?
@@ -63,11 +62,22 @@ final class BubbleManager {
     private func present(_ bubble: Bubble) -> Bool {
         guard let anchor = anchorProvider() else { return false }
         current = bubble
+        let panel = makePanel(text: bubble.text, above: anchor)
+        self.panel = panel
+        panel.orderFrontRegardless()
 
+        dismissTimer?.invalidate()
+        dismissTimer = Timer.scheduledTimer(withTimeInterval: bubble.duration, repeats: false) { [weak self] _ in
+            self?.dismiss()
+        }
+        return true
+    }
+
+    /// Build a bubble sized to its text and placed above `anchor`.
+    private func makePanel(text: String, above anchor: NSRect) -> BubblePanel {
         let panel = BubblePanel.makeBubblePanel()
         let width: CGFloat = 260
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        let text = bubble.text
 
         // Measure for sizing.
         let attr = NSAttributedString(string: text, attributes: [
@@ -102,8 +112,6 @@ final class BubbleManager {
         content.addSubview(label)
 
         panel.contentView = content
-        self.panel = panel
-        self.textView = label
 
         // Position: centered above the pet, clamped to the screen.
         var origin = NSPoint(x: anchor.midX - width / 2, y: anchor.maxY + 10)
@@ -115,13 +123,36 @@ final class BubbleManager {
             }
         }
         panel.setFrameOrigin(origin)
-        panel.orderFrontRegardless()
+        return panel
+    }
 
-        dismissTimer?.invalidate()
-        dismissTimer = Timer.scheduledTimer(withTimeInterval: bubble.duration, repeats: false) { [weak self] _ in
-            self?.dismiss()
+    // MARK: urgent messages
+
+    private var urgentPanel: BubblePanel?
+    private var urgentTimer: Timer?
+
+    /// Shown at once, whatever the suppression flags say, and separately from
+    /// the queue. The pet hides while the user types, so without a visible pet
+    /// this falls back to the bottom centre of the screen.
+    func showUrgent(_ text: String, duration: TimeInterval) {
+        dismissUrgent()
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let area = screen.visibleFrame
+        // Kept clear of the undo bar, which sits 24 pt above the bottom.
+        let fallback = NSRect(x: area.midX, y: area.minY + 84, width: 0, height: 0)
+        let panel = makePanel(text: text, above: anchorProvider() ?? fallback)
+        panel.orderFrontRegardless()
+        urgentPanel = panel
+        urgentTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
+            self?.dismissUrgent()
         }
-        return true
+    }
+
+    func dismissUrgent() {
+        urgentTimer?.invalidate()
+        urgentTimer = nil
+        urgentPanel?.orderOut(nil)
+        urgentPanel = nil
     }
 
     func dismiss() {
@@ -129,7 +160,6 @@ final class BubbleManager {
         dismissTimer = nil
         panel?.orderOut(nil)
         panel = nil
-        textView = nil
         current = nil
         pump()
     }

@@ -145,7 +145,7 @@ func runSettingsTests() -> [String] {
     s.behavior.keyboardControl = false
     s.catchUpMinutes = 15
     do {
-        try s.save(to: store)
+        try RuleStore(settings: s, url: store).save()
         let loaded = Settings.load(from: store)
         expect(loaded == s, "round-trip equality", &f)
         expect(loaded.rules[0].enabled, "enabled flag survives", &f)

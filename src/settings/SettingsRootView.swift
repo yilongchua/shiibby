@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Settings window content (v0: Behavior tab functional; Schedule/Chat tabs
@@ -5,23 +6,70 @@ import SwiftUI
 /// copy — AppDelegate persists + applies it.
 struct SettingsRootView: View {
     @State var settings: Settings
-    let onSave: (Settings) -> Void
+    /// Returns a message when saving failed.
+    let onSave: (Settings) -> String?
     /// Live chat availability snapshot (id → available). AppDelegate wires
     /// this to the registry; nil hides the status rows.
     var chatStatusProvider: (() -> [String: Bool])? = nil
+    /// Problems with stored data (REQ-SYS-06), re-read while the window is open.
+    var noticesProvider: () -> [StoreNotice] = { [] }
+    /// Settings from a newer shiibby can be looked at but not saved.
+    var isReadOnly = false
+    @State private var notices: [StoreNotice] = []
+    @State private var saveError: String?
     @State private var tab: Tab = .behavior
+    private let refresh = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     enum Tab: String, CaseIterable { case behavior = "Behavior", schedule = "Schedule", chat = "Chat", about = "About" }
 
     var body: some View {
-        TabView(selection: $tab) {
-            behaviorTab.tabItem { Label("Behavior", systemImage: "pawprint.fill") }.tag(Tab.behavior)
-            scheduleTab.tabItem { Label("Schedule", systemImage: "calendar") }.tag(Tab.schedule)
-            chatTab.tabItem { Label("Chat", systemImage: "bubble.left") }.tag(Tab.chat)
-            aboutTab.tabItem { Label("About", systemImage: "info.circle") }.tag(Tab.about)
+        VStack(spacing: 8) {
+            ForEach(notices.indices, id: \.self) { noticeRow(notices[$0]) }
+            TabView(selection: $tab) {
+                behaviorTab.tabItem { Label("Behavior", systemImage: "pawprint.fill") }.tag(Tab.behavior)
+                scheduleTab.tabItem { Label("Schedule", systemImage: "calendar") }.tag(Tab.schedule)
+                chatTab.tabItem { Label("Chat", systemImage: "bubble.left") }.tag(Tab.chat)
+                aboutTab.tabItem { Label("About", systemImage: "info.circle") }.tag(Tab.about)
+            }
+            .frame(width: 560, height: 420)
         }
-        .frame(width: 560, height: 420)
         .padding(12)
+        .onAppear(perform: refreshStatus)
+        .onReceive(refresh) { _ in refreshStatus() }
+    }
+
+    private func refreshStatus() {
+        notices = noticesProvider()
+    }
+
+    private func noticeRow(_ notice: StoreNotice) -> some View {
+        HStack(alignment: .top) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.orange)
+            Text(notice.text)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer()
+            if let file = notice.file {
+                Button("Show file") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+            }
+        }
+        .padding(8)
+        .frame(width: 560)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.15)))
+    }
+
+    private var saveButton: some View {
+        HStack {
+            Button("Save") {
+                saveError = onSave(settings)
+                refreshStatus()
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(isReadOnly)
+            if let saveError {
+                Text(saveError).font(.caption).foregroundColor(.red)
+            }
+        }
     }
 
     // MARK: Behavior
@@ -47,8 +95,7 @@ struct SettingsRootView: View {
                 set: { _ in } // always on in v0; per-signal toggles land later
             ))
             Toggle("Meeting auto-hide", isOn: $settings.behavior.meetingDetectionEnabled)
-            Button("Save") { onSave(settings) }
-                .buttonStyle(.borderedProminent)
+            saveButton
         }
     }
 
@@ -77,8 +124,7 @@ struct SettingsRootView: View {
             Toggle("Schedule paused", isOn: $settings.schedulePaused)
             Stepper("Catch-up window: \(settings.catchUpMinutes) min",
                     value: $settings.catchUpMinutes, in: 0...120, step: 5)
-            Button("Save") { onSave(settings) }
-                .buttonStyle(.borderedProminent)
+            saveButton
         }
         .padding(8)
     }
@@ -141,8 +187,7 @@ struct SettingsRootView: View {
                     .font(.caption)
             }
 
-            Button("Save") { onSave(settings) }
-                .buttonStyle(.borderedProminent)
+            saveButton
         }
         .padding(8)
     }

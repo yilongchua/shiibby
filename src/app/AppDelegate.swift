@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var chatProbeTimer: Timer?
 
     // Schedule (M3): rule store + wall-clock engine + undo UI.
-    private var ruleStore: RuleStore?
+    private var ruleStore: RuleStore!
     private var scheduleEngine: ScheduleEngine?
     private let undoPanel = UndoBarPanel()
     private var undoCountdownTimer: Timer?
@@ -58,7 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             NSLog("shiibby: could not create app-support dir: \(error)")
         }
-        settings = Settings.load()
+        ruleStore = RuleStore()
+        settings = ruleStore.settings
 
         // Home-screen pet (REQ-PET-04): Built-in Display when multiple
         // displays exist; the only screen otherwise. Never NSScreen.main —
@@ -188,6 +189,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // undo, and append-only audit log.
         setupSchedule()
 
+        // REQ-SYS-06: recovered or read-only settings are never a silent event.
+        if ruleStore.loadNotice != nil { openSettings() }
+
         NSLog("shiibby: launched (pid \(ProcessInfo.processInfo.processIdentifier))")
     }
 
@@ -206,8 +210,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - schedule wiring
 
     private func setupSchedule() {
-        let store = RuleStore()
-        ruleStore = store
+        let store: RuleStore = ruleStore
+        store.onSaveProblemChange = { [weak self] in self?.reportProblem($0) }
         let engine = ScheduleEngine(
             store: store,
             catalog: AppCatalog(),
@@ -240,6 +244,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.start()
         let enabled = store.rules.filter { $0.enabled }.count
         NSLog("shiibby: schedule engine started (\(store.rules.count) rules, \(enabled) enabled)")
+    }
+
+    // MARK: - problems the user must know about (REQ-SYS-06)
+
+    /// Shown at the top of the settings window for as long as they last.
+    private func currentNotices() -> [StoreNotice] {
+        [ruleStore.loadNotice,
+         ruleStore.saveProblem.map { StoreNotice(text: $0) }].compactMap { $0 }
+    }
+
+    /// Something stopped (or resumed) being written to disk.
+    private func reportProblem(_ problem: String?) {
+        guard let problem else { return }
+        NSLog("shiibby: \(problem)")
+        bubbles.showUrgent(problem, duration: 10)
     }
 
     // MARK: - undo panel (rail 6)
@@ -403,27 +422,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         win.title = "shiibby settings"
         win.isReleasedWhenClosed = false
         win.center()
-        let snapshot = ruleStore?.settings ?? settings!
+        let snapshot: Settings = ruleStore.settings
         var pausedBaseline = snapshot.schedulePaused
         let host = NSHostingView(rootView: SettingsRootView(
             settings: snapshot,
             onSave: { [weak self] updated in
-            guard let self else { return }
+            guard let self, let store = self.ruleStore else { return nil }
             // User-owned fields (rules incl. the enable checkboxes, chat,
             // behavior, catch-up, protection list) come from the UI snapshot;
             // engine-mutated state (idempotence marks, and pause unless the
             // user flipped its toggle here) comes from the LIVE store so a
             // stale window can't clobber it. See
             // Settings.mergedForSave.
-            var merged = updated
-            if let store = self.ruleStore {
-                merged = Settings.mergedForSave(updated, engineState: store.settings,
+            let merged = Settings.mergedForSave(updated, engineState: store.settings,
                                                 pausedBaseline: pausedBaseline)
-                let wasPaused = store.settings.schedulePaused
-                try? store.replace(merged)
-                if merged.schedulePaused != wasPaused {
-                    self.scheduleEngine?.setPaused(merged.schedulePaused)   // audits the change
-                }
+            let wasPaused = store.settings.schedulePaused
+            var problem: String?
+            do { try store.replace(merged) } catch {
+                // Newer-version settings: nothing changed, so apply nothing.
+                if store.isReadOnly { return error.localizedDescription }
+                problem = "Applied, but not saved to disk: \(error.localizedDescription)"
+            }
+            if merged.schedulePaused != wasPaused {
+                self.scheduleEngine?.setPaused(merged.schedulePaused)   // audits the change
             }
             pausedBaseline = updated.schedulePaused
             self.settings = merged
@@ -442,11 +463,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 self.chatUI?.closeChatUI(cancelStream: true)
             }
-            if self.ruleStore == nil { try? merged.save() }
+            return problem
             },
             chatStatusProvider: { [weak self] in
                 self?.chatRegistry?.availabilitySnapshot() ?? [:]
             },
+            noticesProvider: { [weak self] in self?.currentNotices() ?? [] },
+            isReadOnly: ruleStore.isReadOnly
         ))
         win.contentView = host
         settingsWindow = win
