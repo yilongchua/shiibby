@@ -11,11 +11,23 @@
 #
 # The private key lives ONLY in the login keychain — it is never written to the
 # repo. Re-running is safe (no-op if the identity already exists).
+#
+# Only /usr/bin/codesign is trusted with the key. Never import it with -A: that
+# lets any app sign itself as shiibby and inherit its Accessibility grant.
+#
+# An identity made by an older version of this script did use -A. To replace it:
+#   1. security delete-identity -c shiibby-local ~/Library/Keychains/login.keychain-db
+#   2. bash scripts/setup-signing.sh
+#   3. tccutil reset Accessibility local.shiibby    (drops the grant tied to the
+#      old key; same for ScreenCapture if it was granted)
+#   4. bash scripts/run.sh, choosing "Always Allow" if codesign asks for the key,
+#      then grant Accessibility again in System Settings
 set -euo pipefail
 NAME="shiibby-local"
 
 if security find-certificate -c "$NAME" >/dev/null 2>&1; then
   echo "✓ signing identity '$NAME' already present — nothing to do"
+  echo "  If it was created before 2026-12-23, any app can use its key: see the top of this script to replace it."
   exit 0
 fi
 
@@ -38,9 +50,9 @@ openssl req -x509 -newkey rsa:2048 -keyout "$TMP/ss.key" -out "$TMP/ss.crt" \
   -days 3650 -nodes -config "$TMP/ss.cnf" >/dev/null 2>&1
 
 # Import cert + key separately (avoids a LibreSSL PKCS12 MAC mismatch on import).
-# -A lets codesign use the key without a GUI prompt.
-security import "$TMP/ss.crt" -k ~/Library/Keychains/login.keychain-db -A -T /usr/bin/codesign >/dev/null
-security import "$TMP/ss.key" -k ~/Library/Keychains/login.keychain-db -A -T /usr/bin/codesign >/dev/null
+# -T trusts codesign alone; macOS may ask once on the first build.
+security import "$TMP/ss.crt" -k ~/Library/Keychains/login.keychain-db >/dev/null
+security import "$TMP/ss.key" -k ~/Library/Keychains/login.keychain-db -T /usr/bin/codesign >/dev/null
 
 echo "✓ created self-signed code-signing identity '$NAME' (private key in login keychain only)"
 echo "  Rebuild with scripts/build.sh, grant Accessibility once, and the grant persists."
