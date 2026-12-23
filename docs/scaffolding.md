@@ -35,7 +35,7 @@ shiibby/
 │   │   ├── PetContextMenu.swift   ← right-click menu: manual meeting (REQ-BEH-07)
 │   │   └── DesktopIconReader.swift ← REQ-BEH-09 position source (opt-in AX):
 │   │                                Finder desktop-icon frames via Accessibility,
-│   │                                never prompts, empty when ungranted
+│   │                                never prompts without a user click
 │   │
 │   ├── behavior/
 │   │   ├── BehaviorFSM.swift      ← state machine + weighted random selection
@@ -101,6 +101,7 @@ shiibby/
 │       ├── Settings.swift         ← JSON-persisted settings, schemaVersion +
 │       │                            additive migrations, rules store model
 │       ├── SettingsFile.swift     ← tolerant reading + recovery (REQ-SYS-06)
+│       ├── Permissions.swift      ← permission status + requests (REQ-SYS-07)
 │       └── SettingsRootView.swift ← SwiftUI settings panel (tabbed)
 │
 ├── assets/
@@ -112,11 +113,11 @@ shiibby/
 ├── scripts/
 │   ├── build.sh                   ← swiftc → .app bundle → ad-hoc codesign
 │   ├── run.sh                     ← build + pkill old + launch
-│   ├── test.sh                    ← compile src+tests → run 21-suite runner
+│   ├── test.sh                    ← compile src+tests → run 22-suite runner
 │   ├── package.sh                 ← zip the release artifact
 │   └── verify/                    ← throwaway live-probe harnesses (chat, mock OAI)
 │
-└── tests/                         ← 21 suites; main.swift is the only runner,
+└── tests/                         ← 22 suites; main.swift is the only runner,
     │                                each suite exposes run<Name>Tests() -> [String]
     ├── BehaviorFSMTests.swift     ← FSM transitions, weighting, dock-jump + fidget
     ├── CorePhysicsTests.swift     ← physics integration (planned ThrowPhysicsTests)
@@ -126,6 +127,7 @@ shiibby/
     │                                app-not-found pause/resume
     ├── SafetyRailsTests.swift     ← rail pipeline order + per-rail verdicts
     ├── SettingsRecoveryTests.swift ← bad rules, backup, newer schema (REQ-SYS-06)
+    ├── PermissionsTests.swift     ← Setup tab logic, fakes only (REQ-SYS-07)
     ├── AuditLogTests.swift        ← JSONL format, rotation, write failures
     ├── AppCatalogTests.swift      ← live app enumeration + bundleId resolution
     ├── LogicTests.swift           ← Settings persistence + mergedForSave (REQ-SCH-16)

@@ -21,10 +21,14 @@ struct SettingsRootView: View {
     @State private var meetingProtection = MeetingProtection.off
     @State private var notices: [StoreNotice] = []
     @State private var saveError: String?
-    @State private var tab: Tab = .behavior
+    var permissions: PermissionAccess = SystemPermissions()
+    /// The tab to open on.
+    @State var tab: Tab = .behavior
+    @State private var granted: Set<Permission> = []
+    @State private var grantedAtOpen: Set<Permission> = []
     private let refresh = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
-    enum Tab: String, CaseIterable { case behavior = "Behavior", schedule = "Schedule", chat = "Chat", about = "About" }
+    enum Tab: String, CaseIterable { case behavior = "Behavior", schedule = "Schedule", chat = "Chat", setup = "Setup", about = "About" }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -33,17 +37,22 @@ struct SettingsRootView: View {
                 behaviorTab.tabItem { Label("Behavior", systemImage: "pawprint.fill") }.tag(Tab.behavior)
                 scheduleTab.tabItem { Label("Schedule", systemImage: "calendar") }.tag(Tab.schedule)
                 chatTab.tabItem { Label("Chat", systemImage: "bubble.left") }.tag(Tab.chat)
+                setupTab.tabItem { Label("Setup", systemImage: "checklist") }.tag(Tab.setup)
                 aboutTab.tabItem { Label("About", systemImage: "info.circle") }.tag(Tab.about)
             }
             .frame(width: 560, height: 420)
         }
         .padding(12)
-        .onAppear(perform: refreshStatus)
+        .onAppear {
+            grantedAtOpen = permissions.granted()
+            refreshStatus()
+        }
         .onReceive(refresh) { _ in refreshStatus() }
     }
 
     private func refreshStatus() {
         notices = noticesProvider()
+        granted = permissions.granted()
         meetingProtection = meetingProtectionProvider()
     }
 
@@ -99,29 +108,69 @@ struct SettingsRootView: View {
                 get: { true },
                 set: { _ in } // always on in v0; per-signal toggles land later
             ))
-            Toggle("Meeting auto-hide", isOn: $settings.behavior.meetingDetectionEnabled)
-            meetingProtectionRow
+            Toggle("Meeting auto-hide (needs Screen Recording, see Setup)", isOn: $settings.behavior.meetingDetectionEnabled)
             saveButton
         }
     }
 
-    @ViewBuilder private var meetingProtectionRow: some View {
-        switch meetingProtection {
-        case .on:
-            Text("Meeting protection: on (Slack huddles and calls)")
-                .font(.caption).foregroundColor(.secondary)
-        case .off:
-            Text("Meeting protection: off. Rules can close apps during a meeting unless you right-click the pet and choose “\(PetContextMenu.meetingTitle)”.")
-                .font(.caption).foregroundColor(.secondary)
-        case .missingPermission:
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Meeting protection: missing permission. shiibby can't see meetings until you allow Screen Recording. It only reads window titles. If shiibby isn't in the list, add it with +, then reopen shiibby.")
-                    .font(.caption).foregroundColor(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Open Screen Recording settings…") {
-                    NSWorkspace.shared.open(MeetingDetector.permissionSettingsURL)
+    // MARK: Setup (REQ-SYS-07)
+
+    private var setupTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Permissions").font(.headline)
+            Text("Both are optional. shiibby only asks when you press a button here.")
+                .font(.callout).foregroundColor(.secondary)
+            ForEach(Permission.allCases, id: \.self) { permissionRow($0) }
+            Spacer()
+        }
+        .padding(8)
+    }
+
+    private func permissionRow(_ permission: Permission) -> some View {
+        let isGranted = granted.contains(permission)
+        return GroupBox {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(permission.title).font(.headline)
+                    Spacer()
+                    Label(isGranted ? "Granted" : "Not granted",
+                          systemImage: isGranted ? "checkmark.circle.fill" : "xmark.circle")
+                        .foregroundColor(isGranted ? .green : .orange)
+                }
+                Text(permission.purpose).fixedSize(horizontal: false, vertical: true)
+                Text(permission.withoutIt)
+                    .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                if permission == .screenRecording {
+                    Text("Meeting protection: \(meetingProtectionText)").bold()
+                }
+                if !isGranted {
+                    HStack {
+                        Button("Allow…") {
+                            permissions.request(permission)
+                            refreshStatus()
+                        }
+                        Button("Open System Settings") { permissions.openSystemSettings(permission) }
+                    }
+                    if permission == .screenRecording {
+                        Text("Already allowed it? macOS applies this only after you quit and reopen shiibby.")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                } else if !grantedAtOpen.contains(permission) {
+                    Text("Just allowed. Quit and reopen shiibby so every feature picks it up.")
+                        .font(.caption).foregroundColor(.orange)
                 }
             }
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(4)
+        }
+    }
+
+    private var meetingProtectionText: String {
+        switch meetingProtection {
+        case .on: return "on"
+        case .off: return "off (Meeting auto-hide is switched off)"
+        case .missingPermission: return "missing permission"
         }
     }
 

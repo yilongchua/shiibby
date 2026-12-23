@@ -38,7 +38,7 @@ final class MeetingDetector {
     /// Checks Screen Recording without ever prompting. Injectable for tests.
     private let hasScreenRecording: () -> Bool
 
-    init(hasScreenRecording: @escaping () -> Bool = { CGPreflightScreenCaptureAccess() }) {
+    init(hasScreenRecording: @escaping () -> Bool = { SystemPermissions().isGranted(.screenRecording) }) {
         self.hasScreenRecording = hasScreenRecording
     }
 
@@ -46,10 +46,6 @@ final class MeetingDetector {
         guard isRunning, !patterns.isEmpty else { return .off }
         return hasScreenRecording() ? .on : .missingPermission
     }
-
-    /// System Settings ▸ Privacy & Security ▸ Screen Recording.
-    static let permissionSettingsURL =
-        URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
 
     func configure(targetBundleIds: [String], patterns: [String], pollInterval: CFTimeInterval = 5) {
         self.targetBundleIds = Set(targetBundleIds)

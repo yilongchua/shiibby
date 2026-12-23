@@ -38,6 +38,8 @@ final class RuleStore {
     let url: URL
 
     private(set) var loadOutcome: SettingsLoadOutcome = .clean
+    /// No settings (or backup) existed. The first save ends this for good.
+    private(set) var isFirstLaunch = false
     /// Set when loading had to recover something or run read-only.
     private(set) var loadNotice: StoreNotice?
     /// Set while settings can't be written to disk; nil again once they can.
@@ -161,6 +163,7 @@ final class RuleStore {
         loadOutcome = load.outcome
         loadNotice = nil
         knownData = nil
+        isFirstLaunch = load.outcome == .clean && load.fileData == nil
 
         switch load.outcome {
         case .clean:

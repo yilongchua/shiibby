@@ -75,7 +75,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 | `PetAnimator.swift` | 60 fps loop on a `.common`-mode `Timer` (monotonic clock, `systemUptime`) | `Timer` + `systemUptime` | Switched from `CVDisplayLink` so ticks keep firing during modal tracking loops / window drags. Sleep/wake safe by design (monotonic time, never wall-clock) |
 | `PetController.swift` | Per-tick orchestration: drives the FSM↔view↔physics loop, maps behavior → animation + feet-anchored panel position on the Dock top, holds the `platformProvider` + `desktopIconProvider`, handles double-click dock-jump and drag re-anchoring to the screen under the feet | glue over `behavior/` + `physics/` + `pet/` | Added during M1/M2 — not in the original tree. The single render + positioning funnel between the FSM and the window |
 | `PetContextMenu.swift` | Right-click menu on the pet: the manual meeting toggle | `NSMenu` | REQ-BEH-07; shown through `PetView.menu(for:)` |
-| `DesktopIconReader.swift` | REQ-BEH-09 position source (option a): reads Finder desktop-icon frames via the Accessibility API, converts AX top-left-origin coords → global Cocoa; `DesktopIconCache` refreshes off the main thread (~3 s). Pure `platforms(from:screen:floorOffset:)` for screen-local mapping | `AXUIElement*`, `AXIsProcessTrusted` | **Never prompts** — `AXIsProcessTrusted()` only; empty when ungranted / Finder absent / nothing found, so the feature degrades to floor/Dock-only. User grants shiibby in System Settings ▸ Privacy & Security ▸ Accessibility to activate it |
+| `DesktopIconReader.swift` | REQ-BEH-09 position source (option a): reads Finder desktop-icon frames via the Accessibility API, converts AX top-left-origin coords → global Cocoa; `DesktopIconCache` refreshes off the main thread (~3 s). Pure `platforms(from:screen:floorOffset:)` for screen-local mapping | `AXUIElement*`, `AXIsProcessTrusted` | **Never prompts without a user click** — `AXIsProcessTrusted()` only; empty when ungranted / Finder absent / nothing found, so the feature degrades to floor/Dock-only. User grants shiibby in System Settings ▸ Privacy & Security ▸ Accessibility to activate it |
 
 ### `src/behavior/` — what the pet does & when → REQ-BEH-01..07, REQ-MTG-03
 
@@ -135,7 +135,8 @@ Entry point. Creates `NSApplication`, sets activation policy from
 |------|------|-------|
 | `Settings.swift` | JSON model (`settings.json`; written only by `RuleStore`), `schemaVersion` + additive migrations, defaults, reset-to-defaults; covers rules, protected apps, chat provider config (active provider, per-provider settings, safe-mode), behavior prefs | Codable; round-trip + migration unit tested |
 | `SettingsFile.swift` | Reads `settings.json` piece by piece, falls back to the backup, detects newer schemas and reports what happened | Pure reading, never writes (REQ-SYS-06) |
-| `SettingsRootView.swift` | SwiftUI tabbed window: Behavior / Schedule (per-rule enable checkboxes, REQ-SCH-16) / Chat (provider picker + per-provider config) / About | AppKit elsewhere; SwiftUI only here (conventions, scaffolding.md). Named `SettingsRootView`, not `SettingsWindow` |
+| `Permissions.swift` | The two optional macOS permissions: wording, status, request, System Settings links, behind the `PermissionAccess` seam | The only place that can trigger a macOS prompt, and only from the Setup tab's buttons (REQ-SYS-07) |
+| `SettingsRootView.swift` | SwiftUI tabbed window: Behavior / Schedule (per-rule enable checkboxes, REQ-SCH-16) / Chat (provider picker + per-provider config) / Setup (permissions, REQ-SYS-07) / About | AppKit elsewhere; SwiftUI only here (conventions, scaffolding.md). Named `SettingsRootView`, not `SettingsWindow` |
 
 ## `assets/` — data only, no code
 
@@ -152,7 +153,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 | `build.sh` | `swiftc -O` over `find src -name '*.swift'` → assemble `.app` → copy plist (+ `sprites` if present) → ad-hoc codesign (`codesign --force --sign -`) |
 | `setup-signing.sh` | One-time local signing identity; only `codesign` is trusted with the key. Its header explains how to replace an older one |
 | `run.sh` | build + `pkill` old instance + launch |
-| `test.sh` | compile every `src/*.swift` (minus `main.swift`) + `tests/*` → run the 21-suite runner headlessly |
+| `test.sh` | compile every `src/*.swift` (minus `main.swift`) + `tests/*` → run the 22-suite runner headlessly |
 | `package.sh` | zip the release artifact |
 | `verify/` | throwaway live-probe harnesses (chat endpoint, mock OpenAI server) — not part of the build/test path |
 
@@ -160,7 +161,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 
 Runnable via `swiftc` + a test main (no Xcode test runner). `tests/main.swift` is
 the only top-level runner; each suite file exposes `run<Name>Tests() -> [String]`.
-Shipped suites (21 green via `scripts/test.sh`):
+Shipped suites (22 green via `scripts/test.sh`):
 
 | File | Covers |
 |------|--------|
@@ -173,6 +174,7 @@ Shipped suites (21 green via `scripts/test.sh`):
 | `ScheduleEngineTests.swift` | Firing with injected clock, idempotence, catch-up, edits after today's time, close warning, registry dispatch, app-not-found pause/resume, Chrome re-adoption, process identity |
 | `SafetyRailsTests.swift` | Rail pipeline order + per-rail verdicts |
 | `SettingsRecoveryTests.swift` | Bad rules/sections, backup, kept originals, newer schema, failed saves (REQ-SYS-06) |
+| `PermissionsTests.swift` | Setup tab logic with a fake: first launch only, live status, no prompts without a click (REQ-SYS-07) |
 | `AuditLogTests.swift` | JSONL format, rotation, write failures; `setup-signing.sh` key trust |
 | `AppCatalogTests.swift` | Live app enumeration + bundleId resolution |
 | `LogicTests.swift` | Meeting state, protection status, right-click menu; settings persistence + `mergedForSave` save-merge ownership (REQ-SCH-16) |

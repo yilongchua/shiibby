@@ -3,7 +3,7 @@ import ApplicationServices
 
 /// REQ-BEH-08 (revised true-floor model): the Dock's *visible panel* frame,
 /// read via the Accessibility API (opt-in grant — the same one as REQ-BEH-09;
-/// shiibby never prompts). This is the only source that reports the real
+/// shiibby never prompts without a user click). This is the only source that reports the real
 /// panel: the Dock's CGWindowList bounds are the full-screen container window,
 /// and `NSScreen.visibleFrame` reserves the band across the whole width. The
 /// Dock process exposes an `AXList` child whose frame IS the visible pill

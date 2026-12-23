@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         petController.statusItemXProvider = { [weak statusBar] in statusBar?.statusItemScreenX }
         // REQ-BEH-09: feed desktop-icon tops as perchable platforms. The cache
         // reads Finder via Accessibility off the main thread (empty until the
-        // user grants the permission — shiibby never prompts).
+        // user grants the permission — shiibby never prompts without a user click).
         if settings.behavior.iconPerching { desktopIcons.start() }
         petController.desktopIconProvider = { [weak self] in
             self?.desktopIcons.framesGlobalCocoa() ?? []
@@ -199,6 +199,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // REQ-SYS-06: recovered or read-only settings are never a silent event.
         if ruleStore.loadNotice != nil { openSettings() }
+
+        // REQ-SYS-07: show Setup once. Saving marks the first launch as done.
+        if ruleStore.isFirstLaunch {
+            if SystemPermissions().shouldOpenSetup(isFirstLaunch: true) { openSettings(tab: .setup) }
+            try? ruleStore.save()
+        }
 
         NSLog("shiibby: launched (pid \(ProcessInfo.processInfo.processIdentifier))")
     }
@@ -435,7 +441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - settings window
 
-    func openSettings() {
+    func openSettings(tab: SettingsRootView.Tab = .behavior) {
         // A closed window is rebuilt so it never reopens with stale values
         // (e.g. the schedule was paused from the menu bar meanwhile).
         if let win = settingsWindow, win.isVisible || win.isMiniaturized {
@@ -498,7 +504,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             noticesProvider: { [weak self] in self?.currentNotices() ?? [] },
             isReadOnly: ruleStore.isReadOnly,
-            meetingProtectionProvider: { [weak self] in self?.meetingDetector.protection ?? .off }
+            meetingProtectionProvider: { [weak self] in self?.meetingDetector.protection ?? .off },
+            tab: tab
         ))
         win.contentView = host
         settingsWindow = win

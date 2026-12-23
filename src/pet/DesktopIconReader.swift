@@ -5,12 +5,13 @@ import ApplicationServices
 /// 2026-12-11). Reads Finder desktop-icon frames through the Accessibility API
 /// so the pet can perch on icon tops.
 ///
-/// Privacy contract: shiibby **never** prompts for the permission. It checks
+/// Privacy contract: shiibby **never** prompts without a user click (the
+/// Setup tab, REQ-SYS-07). This reader only checks
 /// `AXIsProcessTrusted()` (no prompt option) and, when the user has not granted
 /// Accessibility in System Settings ▸ Privacy & Security ▸ Accessibility — or
 /// Finder is absent, or the tree yields nothing — returns an empty list, so the
 /// feature stays inert and floor/Dock-only behaviour (v0) is unchanged. The user
-/// opts in by adding shiibby to the Accessibility list themselves.
+/// opts in from Settings ▸ Setup or System Settings.
 enum DesktopIconReader {
     /// True only once the user has granted Accessibility to this app. Never prompts.
     static var isTrusted: Bool { AXIsProcessTrusted() }
