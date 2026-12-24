@@ -1,7 +1,7 @@
 import AppKit
 
-/// Menu-bar presence (REQ-SYS-01): house.fill template icon, exactly four
-/// top-level items — Focus session ▸ / Settings… / Hide / Quit.
+/// Menu-bar presence (REQ-SYS-01): house.fill template icon, three
+/// items — Settings… / Hide / Quit (plus End meeting during a manual meeting).
 /// Also owns the status-item pulse animation used by the menu-bar choreography.
 final class StatusBarController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
@@ -55,45 +55,21 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        // 1. Focus session ▸
-        let focusItem = NSMenuItem(title: "Focus session", action: nil, keyEquivalent: "")
-        let focusSubmenu = NSMenu()
-        let upcoming = upcomingProvider()
-        if upcoming.isEmpty {
-            let none = NSMenuItem(title: "No upcoming rules", action: nil, keyEquivalent: "")
-            none.isEnabled = false
-            focusSubmenu.addItem(none)
-        } else {
-            for entry in upcoming.prefix(5) {
-                let item = NSMenuItem(title: entry.label, action: nil, keyEquivalent: "")
-                item.isEnabled = false
-                focusSubmenu.addItem(item)
-            }
-        }
-        focusSubmenu.addItem(.separator())
-        let paused = isPausedProvider()
-        let pauseItem = NSMenuItem(
-            title: paused ? "Resume schedule" : "Pause schedule",
-            action: #selector(togglePause), keyEquivalent: "")
-        pauseItem.target = self
-        focusSubmenu.addItem(pauseItem)
+        // A manual meeting hides the pet and its menu, so it must stay
+        // endable from here (the only item that appears conditionally).
         if isManualMeetingProvider() {
             let endMeeting = NSMenuItem(title: "End meeting", action: #selector(endManualMeeting), keyEquivalent: "")
             endMeeting.target = self
-            focusSubmenu.addItem(endMeeting)
+            menu.addItem(endMeeting)
+            menu.addItem(.separator())
         }
-        let schedSettings = NSMenuItem(title: "Schedule settings…", action: #selector(openScheduleSettings), keyEquivalent: "")
-        schedSettings.target = self
-        focusSubmenu.addItem(schedSettings)
-        focusItem.submenu = focusSubmenu
-        menu.addItem(focusItem)
 
-        // 2. Settings…
+        // 1. Settings…
         let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        // 3. Hide / Show (toggle).
+        // 2. Hide / Show (toggle).
         let hidden = isPetHiddenProvider()
         let hideItem = NSMenuItem(
             title: hidden ? "Show shiibby" : "Hide shiibby",
@@ -101,15 +77,13 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         hideItem.target = self
         menu.addItem(hideItem)
 
-        // 4. Quit.
+        // 3. Quit.
         let quitItem = NSMenuItem(title: "Quit shiibby", action: #selector(quit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
     }
 
-    @objc private func togglePause() { onScheduleTogglePause?() }
     @objc private func endManualMeeting() { onEndManualMeeting?() }
-    @objc private func openScheduleSettings() { onScheduleOpenSettings?() }
     @objc private func openSettings() { onSettings?() }
     @objc private func hideToggle() { onHideToggle?() }
     @objc private func quit() { onQuit?() }
