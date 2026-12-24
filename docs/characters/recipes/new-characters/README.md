@@ -34,7 +34,7 @@ No picture or name of an existing character goes into a prompt, and a design tha
 | Seal 3 | 5004 | none; walk, run, sit, wave, jump, dragged, falling at 80 % size |
 | Seal 2 | 5002 | none; walk, run, sit, wave, jump, dragged, falling at 80 % size |
 
-Removed from the app on 2026-12-24: Cocoa 3, Capybara 3, Penguin 2, Snoozy and Snoozy 2. Their recipes stay here for reference.
+Removed from the app on 2026-12-24: Cocoa, Cocoa 3, Pebble, Pebble 3, Capybara 2, Capybara 3, Penguin, Penguin 2, Seal 2, Seal 3, Snoozy and Snoozy 2. Their recipes stay here for reference. In the app, Cocoa 2 is now called Carrot and Pebble 2 is called Bunny.
 
 ## What works
 

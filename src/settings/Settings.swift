@@ -159,6 +159,10 @@ struct ProviderConfig: Codable, Equatable {
 }
 
 struct ChatSettings: Codable, Equatable {
+    /// Chat is hidden for now: no Settings tab, no badge, no connections. Set to
+    /// true to bring it back; everyone's saved chat settings are kept.
+    static let isOffered = false
+
     var enabled: Bool = false
     var activeProviderId: String = "openai-compatible"
     var providerOrder: [String] = ["openai-compatible", "hermes-cli"]

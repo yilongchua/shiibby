@@ -2,7 +2,6 @@
 """Draw the shiibby icons (own vector art, no third-party artwork).
 
   assets/icons/AppIcon.icns          app icon (Finder / Launchpad / Cmd-Tab)
-  assets/icons/MenuBarIcon.png       18x18 template glyph (+ @2x)
 
 Needs Pillow and macOS iconutil. Run:  python3 scripts/make-icons.py
 """
@@ -83,8 +82,6 @@ def appicon(px=1024):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    menubar(18).save(os.path.join(OUT, "MenuBarIcon.png"))
-    menubar(36).save(os.path.join(OUT, "MenuBarIcon@2x.png"))
     icon = appicon(1024)
     icon.save(os.path.join(OUT, "AppIcon-1024.png"))
     with tempfile.TemporaryDirectory() as t:

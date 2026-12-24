@@ -21,10 +21,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp build/shiibby       "$APP/Contents/MacOS/shiibby"
 cp assets/Info.plist   "$APP/Contents/Info.plist"
 printf 'APPL????'      > "$APP/Contents/PkgInfo"
-# Icons: AppIcon.icns (Finder/Launchpad) + MenuBarIcon template PNGs. Regenerate with scripts/make-icons.py.
+# App icon (Finder/Launchpad). Regenerate with scripts/make-icons.py.
 if [ -d assets/icons ]; then
   cp assets/icons/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-  cp assets/icons/MenuBarIcon.png assets/icons/MenuBarIcon@2x.png "$APP/Contents/Resources/"
 fi
 if [ -d assets/sprites ]; then
   cp -R assets/sprites "$APP/Contents/Resources/sprites"

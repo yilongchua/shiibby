@@ -357,6 +357,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - chat wiring
 
     private func setupChat() {
+        guard ChatSettings.isOffered else { return }   // everything below stays nil
         let registry = ProviderRegistry.makeDefault(settings: settings.chat)
         chatRegistry = registry
         let availability = Availability(registry: registry)

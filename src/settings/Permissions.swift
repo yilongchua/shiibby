@@ -25,7 +25,7 @@ enum Permission: CaseIterable {
     var withoutIt: String {
         switch self {
         case .accessibility:
-            return "Without it: the pet, schedule and chat still work, but close rules can't wait until you stop typing."
+            return "Without it: the pet and schedule still work, but close rules can't wait until you stop typing."
         case .screenRecording:
             return "Without it: everything else works, but rules can close apps during a meeting unless you right-click the pet and choose “\(PetContextMenu.meetingTitle)”."
         }

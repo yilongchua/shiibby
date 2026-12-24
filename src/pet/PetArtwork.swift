@@ -95,4 +95,41 @@ final class PetArtwork {
         let progress = (time / seconds - 0.33) / 0.34
         return (0...1).contains(progress) ? sin(.pi * progress) * 34 : 0
     }
+
+    // MARK: visible outline
+
+    private var boundsCache: [ObjectIdentifier: (image: CGImage, rect: CGRect)] = [:]
+
+    /// Where the picture actually has pixels, in 200-pt canvas points (y up),
+    /// so a bubble can sit on the pet itself instead of its empty margin.
+    /// Measured on a 100x100 copy and cached per frame.
+    func opaqueBounds(of image: CGImage) -> CGRect? {
+        let id = ObjectIdentifier(image)
+        if let hit = boundsCache[id] { return hit.rect }
+        let n = 100
+        var pixels = [UInt8](repeating: 0, count: n * n)
+        let measured: Bool = pixels.withUnsafeMutableBytes { buf in
+            guard let ctx = CGContext(data: buf.baseAddress, width: n, height: n, bitsPerComponent: 8,
+                                      bytesPerRow: n, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return false }
+            ctx.interpolationQuality = .low
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: n, height: n))
+            return true
+        }
+        guard measured else { return nil }
+        var minX = n, maxX = -1, minY = n, maxY = -1
+        for row in 0..<n {                       // row 0 = top of the picture
+            for col in 0..<n where pixels[row * n + col] > 24 {
+                minX = min(minX, col); maxX = max(maxX, col)
+                minY = min(minY, row); maxY = max(maxY, row)
+            }
+        }
+        guard maxX >= 0 else { return nil }
+        let k = PetSprite.canvasSize.width / CGFloat(n)
+        let rect = CGRect(x: CGFloat(minX) * k, y: CGFloat(n - 1 - maxY) * k,
+                          width: CGFloat(maxX - minX + 1) * k, height: CGFloat(maxY - minY + 1) * k)
+        if boundsCache.count > 3000 { boundsCache.removeAll() }
+        boundsCache[id] = (image, rect)   // keeps the image alive, so the id stays unique
+        return rect
+    }
 }

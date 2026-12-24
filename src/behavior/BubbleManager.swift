@@ -38,6 +38,15 @@ final class BubbleManager {
         pump()
     }
 
+    /// Replace whatever is showing (or queued) with this bubble right away.
+    /// Used for double-click so every double-click gives a fresh line.
+    func showReplacing(_ text: String, duration: CGFloat = 6) {
+        queue.removeAll()
+        dismissTimer?.invalidate(); dismissTimer = nil
+        panel?.orderOut(nil); panel = nil; current = nil
+        show(text, duration: duration)
+    }
+
     func clearQueue() {
         queue.removeAll()
     }
@@ -113,17 +122,30 @@ final class BubbleManager {
 
         panel.contentView = content
 
-        // Position: centered above the pet, clamped to the screen.
-        var origin = NSPoint(x: anchor.midX - width / 2, y: anchor.maxY + 10)
+        place(panel, near: anchor)
+        return panel
+    }
+
+    /// Centered just above the pet's outline, clamped to the screen; flips
+    /// below it when there is no room above.
+    private func place(_ panel: NSPanel, near anchor: NSRect) {
+        let width = panel.frame.width, height = panel.frame.height
+        let gap: CGFloat = 4
+        var origin = NSPoint(x: anchor.midX - width / 2, y: anchor.maxY + gap)
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: anchor.midX, y: anchor.midY)) }) {
             origin.x = min(max(origin.x, screen.visibleFrame.minX + 8),
                            screen.visibleFrame.maxX - width - 8)
             if origin.y + height > screen.visibleFrame.maxY - 8 {
-                origin.y = anchor.minY - height - 10   // flip below the pet
+                origin.y = anchor.minY - height - gap   // flip below the pet
             }
         }
-        panel.setFrameOrigin(origin)
-        return panel
+        if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
+    }
+
+    /// Called every tick: the open bubble rides along with the pet.
+    func followAnchor() {
+        guard let panel, let anchor = anchorProvider() else { return }
+        place(panel, near: anchor)
     }
 
     // MARK: urgent messages
@@ -167,16 +189,88 @@ final class BubbleManager {
 
 /// Offline joke/nudge pools (REQ-BEH-06: no network for jokes).
 enum BubbleText {
+    /// Double-click lines (REQ-BEH-06): tech/work jokes, wake-up, break, keep-going and music.
     static let jokes: [String] = [
-        "Why did the dog sit in the shade? He didn't want to be a hot dog! 🌭",
-        "I chased my tail for 20 minutes. We're still not friends. 🐕",
+        // Tech & work jokes
         "You know you've been petting too much when the cursor gets fuzzy.",
-        "Woof. (That was a professional-grade bark.)",
-        "I learned to type with paws. Productivity: up. Keyboards: destroyed.",
-        "If lost, return to desk. Will sit for snacks.",
-        "I'm not lazy, I'm in power-save mode. 💤",
-        "Even my dreams have a fetch quest.",
+        "It works on my machine. And my machine is a very good boy.",
+        "There are 10 kinds of people: those who get binary, and those who are petting me.",
+        "I'd tell you a UDP joke, but you might not get it.",
+        "Why was the laptop cold? It left its Windows open. 🪟",
+        "Meetings are just emails that learned to bark.",
+        "Debugging: being the detective in a crime movie where you're also the culprit.",
+        "I put the 'pro' in procrastinating. Also in 'pro-treats'.",
+        "Ctrl+Z can't undo a nap. Trust me, I've tried.",
+        "My code has no bugs. Only surprise features. 🐛",
+        // Wake up / start the day
+        "Rise and shine! Today's agenda: be awesome. ☀️",
+        "Good morning! The day is a fresh bowl of kibble. 🥣",
+        "Wake up, hero. The inbox won't conquer itself.",
+        "New day, new tail wags. Let's go!",
+        "Coffee first, then conquer. ☕",
+        "Up and at 'em! Even the sun showed up on time.",
+        "Today is a good day to have a good day. 🌤️",
+        "Eyes open, tail up. First task: the easy one.",
+        // Exercise & get moving
+        "Time for a walk! Fresh air beats another tab. 🚶",
+        "Go F45! Today's workout: 45 minutes of not sitting. 💪",
+        "Barry's class tonight? Red room, loud music, zero regrets. 🔥",
+        "Ten squats. Right now. I'll count. 🏋️",
+        "Desk push-ups: 10 reps, then back to being a legend.",
+        "Lunch break = walk break! Do a lap around the block. Your step count is looking shy 👟🌤️🚶‍♂️",
+        "Gym bag by the door = future you says thanks.",
+        "Burpees build character. Also appetite. Do five. 😅",
+        "Take the stairs. Your legs have been waiting all day.",
+        "A 10-minute walk is basically a productivity hack. 🌳",
+        "Hustle for the muscle! Or at least stand up and stretch.",
+        "Plank for 30 seconds. I'll judge silently. 🧘",
+        "Cardio, then Slack. Not the other way round.",
+        "Sweat now, snack later. That's the deal. 🥵",
+        "Let's get those steps in. The sun's out, mostly. ☀️",
+        // Take a break
+        "Break time! Your chair is not a long-term relationship. 🪑",
+        "Stand up, stretch, sip some water. I'll guard your desk.",
+        "Blink slowly. Look far away. Your eyes will thank you. 👀",
+        "A 5-minute walk beats 30 minutes of staring. Walkies?",
+        "Hydrate or diedrate. 💧",
+        "You've earned a snack. I've earned two.",
+        "Even laptops sleep sometimes. Go outside!",
+        "Roll those shoulders. Crunchy? Yeah, that's the screen talking.",
+        "Quick break: breathe in for 4, out for 6. 🌿",
+        "Rest is productive. I've been doing it for years. 💤",
+        // Keep it going
+        "You've got this. I believe in you. Also in treats. 🦴",
+        "One more task. Then a treat. Deal?",
+        "Progress, not perfection. Wag on!",
+        "Small steps still get you across the room. Keep trotting.",
+        "Look at you, doing the thing! Proud of you. 🐾",
+        "Don't stop now. The fetch is almost back in your hand.",
+        "Stuck? Take a lap, come back, it'll make sense.",
+        "Tiny wins count. Wag for each one. 🎉",
+        // Turn up the music
+        "Turn up the music! Desk dance in 3... 2... 1... 🎶",
+        "This task needs a soundtrack. Press play! 🎧",
+        "Headphones on, world off. Let's groove.",
+        "Music makes work go zoom. Volume: slightly too loud.",
+        "I can't hear you over this imaginary bass drop. 🔊",
+        "Put on your favourite song. Yes, that one. Now.",
+        "Every good sprint has a playlist. What's yours?",
     ]
+
+    private static var jokeBag: [String] = []
+    private static var lastJoke: String?
+
+    /// A shuffled bag: every line shows once before any repeats, and the
+    /// first line of a new round is never the one just shown.
+    static func nextJoke() -> String {
+        if jokeBag.isEmpty {
+            jokeBag = jokes.shuffled()
+            if jokeBag.count > 1, jokeBag.last == lastJoke { jokeBag.swapAt(0, jokeBag.count - 1) }
+        }
+        let pick = jokeBag.removeLast()
+        lastJoke = pick
+        return pick
+    }
 
     static let nudges: [String] = [
         "Hey — shoulders down, jaw unclenched. Take a breath? 🌿",

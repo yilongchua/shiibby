@@ -1,6 +1,6 @@
 import AppKit
 
-/// Menu-bar presence (REQ-SYS-01): shiba-head template icon, exactly four
+/// Menu-bar presence (REQ-SYS-01): house.fill template icon, exactly four
 /// top-level items — Focus session ▸ / Settings… / Hide / Quit.
 /// Also owns the status-item pulse animation used by the menu-bar choreography.
 final class StatusBarController: NSObject, NSMenuDelegate {
@@ -40,10 +40,7 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         super.init()
 
         if let button = statusItem.button {
-            // Shiba-head template glyph (assets/icons, scripts/make-icons.py);
-            // falls back to the SF Symbol if the resource is missing.
-            let image = Self.menuBarGlyph()
-                ?? NSImage(systemSymbolName: "dog.fill", accessibilityDescription: "shiibby")
+            let image = NSImage(systemSymbolName: "house.fill", accessibilityDescription: "shiibby")
             image?.isTemplate = true
             button.image = image
             button.toolTip = "shiibby"
@@ -51,20 +48,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
         menu.delegate = self
         statusItem.menu = menu
-    }
-
-    /// 18 pt template image built from MenuBarIcon.png (1x) + @2x.
-    private static func menuBarGlyph() -> NSImage? {
-        guard let url1 = Bundle.main.url(forResource: "MenuBarIcon", withExtension: "png"),
-              let img = NSImage(contentsOf: url1) else { return nil }
-        if let url2 = Bundle.main.url(forResource: "MenuBarIcon@2x", withExtension: "png"),
-           let rep2 = NSImageRep(contentsOf: url2) {
-            rep2.size = NSSize(width: 18, height: 18)
-            img.addRepresentation(rep2)
-        }
-        img.size = NSSize(width: 18, height: 18)
-        img.accessibilityDescription = "shiibby"
-        return img
     }
 
     // MARK: menu

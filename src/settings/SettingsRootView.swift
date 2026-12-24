@@ -31,7 +31,7 @@ struct SettingsRootView: View {
     @State private var grantedAtOpen: Set<Permission> = []
     private let refresh = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
-    enum Tab: String, CaseIterable { case pet = "Pet", behavior = "Behavior", schedule = "Schedule", chat = "Chat", setup = "Setup", about = "About" }
+    enum Tab: String, CaseIterable { case pet = "Pet", behavior = "Behavior", schedule = "Schedule", chat = "Chat", setup = "Setup" }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -41,9 +41,10 @@ struct SettingsRootView: View {
                     .tabItem { Label("Pet", systemImage: "pawprint.fill") }.tag(Tab.pet)
                 behaviorTab.tabItem { Label("Behavior", systemImage: "figure.walk") }.tag(Tab.behavior)
                 scheduleTab.tabItem { Label("Schedule", systemImage: "calendar") }.tag(Tab.schedule)
-                chatTab.tabItem { Label("Chat", systemImage: "bubble.left") }.tag(Tab.chat)
+                if ChatSettings.isOffered {
+                    chatTab.tabItem { Label("Chat", systemImage: "bubble.left") }.tag(Tab.chat)
+                }
                 setupTab.tabItem { Label("Setup", systemImage: "checklist") }.tag(Tab.setup)
-                aboutTab.tabItem { Label("About", systemImage: "info.circle") }.tag(Tab.about)
             }
             .frame(width: 560, height: 420)
         }
@@ -118,14 +119,72 @@ struct SettingsRootView: View {
     // MARK: Setup (REQ-SYS-07)
 
     private var setupTab: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Permissions").font(.headline)
-            Text("Both are optional. shiibby only asks when you press a button here.")
-                .font(.callout).foregroundColor(.secondary)
-            ForEach(Permission.allCases, id: \.self) { permissionRow($0) }
-            Spacer()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                updatesBox
+                aboutBox
+                Text("Permissions").font(.headline)
+                Text("Both are optional. shiibby only asks when you press a button here.")
+                    .font(.callout).foregroundColor(.secondary)
+                ForEach(Permission.allCases, id: \.self) { permissionRow($0) }
+            }
+            .padding(8)
         }
-        .padding(8)
+    }
+
+    /// Was the About tab: what shiibby is, shown under Updates.
+    private var aboutBox: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("About shiibby").font(.headline)
+                Text("A desktop buddy that enforces your app schedule. Zero third-party dependencies; built with swiftc + AppKit.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Docs: docs/ in the repo — requirements.md, wireframes.md, plan.md are the source of truth.")
+                    .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(4)
+        }
+    }
+
+    @State private var updateStatus: String?
+    @State private var updateURL: URL?
+    @State private var isChecking = false
+
+    private var updatesBox: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Updates").font(.headline)
+                    Spacer()
+                    Text("Version \(UpdateChecker.currentVersion)").foregroundColor(.secondary)
+                }
+                Text("Looks at github.com/\(UpdateChecker.repo) for a newer release. Only when you press the button.")
+                    .foregroundColor(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button(isChecking ? "Checking…" : "Check for updates") {
+                        isChecking = true; updateStatus = nil; updateURL = nil
+                        UpdateChecker.check { result in
+                            isChecking = false
+                            switch result {
+                            case .upToDate(let v): updateStatus = "You're up to date (version \(v))."
+                            case .available(let v, let url):
+                                updateStatus = "A newer version is available: \(v)."; updateURL = url
+                            case .noReleases: updateStatus = "No releases are published on GitHub yet."
+                            case .failed(let why): updateStatus = why
+                            }
+                        }
+                    }.disabled(isChecking)
+                    if let url = updateURL { Button("Open download page") { NSWorkspace.shared.open(url) } }
+                    else { Button("Open releases page") { NSWorkspace.shared.open(UpdateChecker.releasesPage) } }
+                }
+                if let status = updateStatus { Text(status).bold() }
+            }
+            .font(.callout)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(4)
+        }
     }
 
     private func permissionRow(_ permission: Permission) -> some View {
@@ -303,21 +362,5 @@ struct SettingsRootView: View {
         let target = idx + delta
         guard target >= 0, target < settings.chat.providerOrder.count else { return }
         settings.chat.providerOrder.swapAt(idx, target)
-    }
-
-    // MARK: About
-
-    private var aboutTab: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("shiibby")
-                .font(.largeTitle.bold())
-            Text("Version 0.1.0 (local build)")
-            Text("A desktop buddy that enforces your app schedule. Zero third-party dependencies; built with swiftc + AppKit.")
-            Text("Docs: docs/ in the repo — requirements.md, wireframes.md, plan.md are the source of truth.")
-                .font(.callout)
-                .foregroundColor(.secondary)
-            Spacer()
-        }
-        .padding(8)
     }
 }

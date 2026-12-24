@@ -90,7 +90,12 @@ final class PetController {
         wireInteraction()
         bubbles.setAnchorProvider { [weak self] in
             guard let self, self.panel.isVisible else { return nil }
-            return self.panel.frame
+            // The pet's drawn outline, not the 200-pt window with its empty margin.
+            let bounds = NSRect(origin: .zero, size: self.panel.frame.size)
+            guard let local = PetSprite.visibleBounds(pose: self.view.pose, in: bounds) else {
+                return self.panel.frame
+            }
+            return local.offsetBy(dx: self.panel.frame.minX, dy: self.panel.frame.minY)
         }
     }
 
@@ -373,6 +378,8 @@ final class PetController {
         positionPanel(feetGlobalX: feetGlobalX, feetGlobalY: feetGlobalY,
                       scale: scale, alpha: alpha)
 
+        bubbles.followAnchor()   // keep an open bubble on the pet as it moves
+
         // Catch-all visibility: any drawn state must have the panel on screen
         // (covers menu-bar re-entry and focus restore after orderOut).
         if pose.animation != .hidden, !panel.isVisible {
@@ -416,7 +423,7 @@ final class PetController {
             // REQ-BEH-08: double-click = leap off the perch.
             _ = self.fsm.beginDockJump()
             guard self.settings.behavior.jokesEnabled else { return }
-            self.bubbles.show(BubbleText.random(BubbleText.jokes), duration: 8)
+            self.bubbles.showReplacing(BubbleText.nextJoke(), duration: 8)
         }
         interaction.onPetted = { [weak self] in
             guard let self else { return }

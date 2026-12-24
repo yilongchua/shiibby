@@ -35,15 +35,14 @@ struct PetSkin: Equatable {
     /// Pets removed from the choices; anyone who had one gets the first pet.
     static let retiredIds: Set<String> = [
         "shiibby", "midnight", "rabbit-plush-3", "capybara-3", "penguin-2", "sleepy-giant", "sleepy-giant-2",
+        "capybara-2", "seal-2", "seal-3", "penguin", "rabbit-simple-3", "rabbit-plush",
+        "rabbit-simple",
     ]
 
     private static let illustratedNames = [
         ("shiba", "Shibby"), ("bernese", "Bernese"), ("border-collie", "Border Collie"),
-        ("rabbit-plush", "Cocoa"), ("rabbit-simple", "Pebble"), ("capybara", "Capybara"),
-        ("penguin", "Penguin"), ("seal", "Seal"),
-        ("rabbit-plush-2", "Cocoa 2"), ("rabbit-simple-2", "Pebble 2"), ("capybara-2", "Capybara 2"),
-        ("seal-2", "Seal 2"),
-        ("rabbit-simple-3", "Pebble 3"), ("penguin-3", "Penguin 3"), ("seal-3", "Seal 3"),
+        ("rabbit-plush-2", "Carrot"), ("rabbit-simple-2", "Bunny"),
+        ("capybara", "Capybara"), ("penguin-3", "Penguin 3"), ("seal", "Seal"),
     ]
 
     /// The picture pets whose artwork is complete in `folder`.
@@ -137,6 +136,34 @@ enum PetSprite {
 
     private enum LegMode { case stand, walk, dangling, splayed, tucked, frontRaised }
     private enum EyeMode { case open, closed, half, big }
+
+    /// The pet's visible outline inside `rect` (view coordinates), after the
+    /// same scale / flip / squash / jump that `draw` applies. Used to put the
+    /// speech bubble right on the pet.
+    static func visibleBounds(pose: PetPose, in rect: NSRect) -> NSRect? {
+        guard pose.animation != .hidden, pose.alpha > 0.01 else { return nil }
+        var canvas: CGRect                       // canvas points, y up
+        var centerX = canvasSize.width / 2
+        if let artwork = pose.skin.artwork {
+            guard let image = artwork.image(for: pose),
+                  let r = artwork.opaqueBounds(of: image) else { return nil }
+            canvas = r
+        } else {
+            centerX = dogCenterX
+            canvas = CGRect(x: 52, y: feetBaseline, width: 112, height: 96)   // body + head + ears
+        }
+        let userScale = max(0.3, min(2.5, pose.sizeScale))
+        let total = userScale * max(0.05, pose.scale)
+        let sq = max(0, min(1, pose.squash))
+        let sx = total * (1 + 0.25 * sq), sy = total * (1 - 0.32 * sq)
+        let flip: CGFloat = pose.facingRight ? 1 : -1
+        let ax = rect.midX, ay = rect.minY + feetBaseline + pose.jumpArc
+        let x0 = ax + (canvas.minX - centerX) * sx * flip
+        let x1 = ax + (canvas.maxX - centerX) * sx * flip
+        let y0 = ay + (canvas.minY - feetBaseline) * sy
+        let y1 = ay + (canvas.maxY - feetBaseline) * sy
+        return NSRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0))
+    }
 
     static func draw(pose: PetPose, in rect: NSRect) {
         guard pose.animation != .hidden, pose.alpha > 0.01 else { return }
