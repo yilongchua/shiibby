@@ -486,9 +486,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let win = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
-            styleMask: [.titled, .closable],
+            styleMask: [.titled, .closable, .resizable],
             backing: .buffered, defer: false)
         win.title = "shiibby settings"
+        win.contentMinSize = NSSize(width: 560, height: 420)
+        win.setFrameAutosaveName("shiibbySettings")
         win.isReleasedWhenClosed = false
         win.center()
         let snapshot: Settings = ruleStore.settings

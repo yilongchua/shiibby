@@ -21,6 +21,9 @@ struct SettingsRootView: View {
     @State private var meetingProtection = MeetingProtection.off
     @State private var notices: [StoreNotice] = []
     @State private var saveError: String?
+    @State private var savedFlash = false
+    @State private var pendingSave: Task<Void, Never>?
+    @State private var lastSaved: Settings?
     /// Changes the pet at once and saves only that; returns a message if it could not.
     var onPickPet: (String) -> String? = { _ in nil }
     @State private var petError: String?
@@ -46,10 +49,13 @@ struct SettingsRootView: View {
                 }
                 setupTab.tabItem { Label("Setup", systemImage: "checklist") }.tag(Tab.setup)
             }
-            .frame(width: 560, height: 420)
+            .frame(minWidth: 560, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity)
         }
         .padding(12)
+        .onChange(of: settings) { _ in scheduleAutoSave() }
+        .onDisappear { saveNow() }
         .onAppear {
+            lastSaved = settings
             grantedAtOpen = permissions.granted()
             refreshStatus()
         }
@@ -74,27 +80,54 @@ struct SettingsRootView: View {
             }
         }
         .padding(8)
-        .frame(width: 560)
+        .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.15)))
     }
 
+    /// Changes save themselves a moment after the last edit (so typing in a
+    /// text field or dragging the slider isn't written on every tick).
     private var saveButton: some View {
-        HStack {
-            Button("Save") {
-                saveError = onSave(settings)
-                refreshStatus()
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(isReadOnly)
+        HStack(spacing: 6) {
             if let saveError {
                 Text(saveError).font(.caption).foregroundColor(.red)
+            } else if isReadOnly {
+                Text("Read-only: these settings came from a newer shiibby.")
+                    .font(.caption).foregroundColor(.secondary)
+            } else {
+                Text(savedFlash ? "✓ Saved" : "Changes save automatically")
+                    .font(.caption).foregroundColor(.secondary)
             }
+        }
+    }
+
+    private func scheduleAutoSave() {
+        guard !isReadOnly else { return }
+        pendingSave?.cancel()
+        pendingSave = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            saveNow()
+        }
+    }
+
+    private func saveNow() {
+        pendingSave?.cancel()
+        pendingSave = nil
+        guard !isReadOnly, settings != lastSaved else { return }
+        lastSaved = settings
+        saveError = onSave(settings)
+        refreshStatus()
+        guard saveError == nil else { return }
+        savedFlash = true
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            savedFlash = false
         }
     }
 
     private func pickPet(_ id: String) {
         petError = onPickPet(id)
-        if !isReadOnly { settings.behavior.skinId = id }   // so a later Save keeps it
+        if !isReadOnly { settings.behavior.skinId = id }   // so auto-save keeps it
     }
 
     // MARK: Behavior
@@ -241,7 +274,7 @@ struct SettingsRootView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Schedule rules")
                 .font(.headline)
-            Text("Tick a rule to enable it, then press Save — the engine picks the change up on its next tick. Rules ship unticked on purpose; nothing fires until you tick it. (Full rule editor + live app picker: a later milestone.)")
+            Text("Tick a rule to enable it — it saves automatically and the engine picks the change up on its next tick. Rules ship unticked on purpose; nothing fires until you tick it. (Full rule editor + live app picker: a later milestone.)")
                 .font(.callout)
                 .foregroundColor(.secondary)
             List {
