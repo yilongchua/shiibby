@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// REQ-BEH-13: eating, drinking, napping, the swing, the hill and tail chasing.
 func runActivityTests() -> [String] {
@@ -27,18 +28,45 @@ func runActivityTests() -> [String] {
         expect(p.behavior == .idle, "\(a) ends at rest")
     }
 
-    // 2. By itself, only when allowed, never the same twice running.
+    // 2. By itself, only when allowed, following the odds set in Settings.
     var off = pet(); run(&off, 25, context())
     expect(off.lastActivity == nil, "nothing happens when switched off")
     var on = pet(); on.activityDuration = { _ in 1 }
     run(&on, 400, context([.eat, .drink])) { $0.lastActivity != nil }
     let first = on.lastActivity
     expect(first != nil, "an activity starts by itself")
-    run(&on, 800, context([.eat, .drink])) { $0.lastActivity != first }
-    expect(on.lastActivity != first, "the next one is different")
-    expect(BehaviorFSM.pickActivity(from: Activity.allCases, last: .eat, isNight: true, rng: { 0.5 }) == .sleep, "naps at night")
-    expect(BehaviorFSM.pickActivity(from: [.eat], last: .eat, isNight: false, rng: { 0.9 }) == .eat, "a single activity may repeat")
-    expect(BehaviorFSM.pickActivity(from: [], last: nil, isNight: true, rng: { 0 }) == nil, "nothing to pick")
+    var only = pet(); only.activityDuration = { _ in 1 }
+    only.mix.setShare(of: .tail, to: 100)
+    run(&only, 400, context(Activity.allCases)) { $0.lastActivity != nil }
+    expect(only.lastActivity == .tail, "an activity at 100% is the one that starts")
+
+    // 2b. The odds in Settings ▸ Actions (REQ-BEH-14).
+    func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.001 }
+    var mix = ActionMix()
+    expect(near(mix.share(of: .sleep, isNight: true), 60), "naps six times in ten at night by default")
+    mix.setShare(of: .eat, to: 40)
+    expect(near(mix.share(of: .eat), 40) && near(mix.share(of: .swing), 12), "the others share the rest")
+    mix.setShare(of: .sleep, to: 0)
+    expect(mix.share(of: .sleep, isNight: true) == 0, "no naps at 0%, not even at night")
+    expect(near(Activity.allCases.reduce(0) { $0 + mix.share(of: $1) }, 100), "always 100% together")
+    var seen: [Activity: Int] = [:]
+    for i in 0..<1000 { seen[mix.pickActivity(from: Activity.allCases, isNight: false, roll: (CGFloat(i) + 0.5) / 1000)!, default: 0] += 1 }
+    for a in Activity.allCases { expect(abs(Double(seen[a] ?? 0) - mix.share(of: a) * 10) <= 2, "\(a) is picked as often as shown") }
+    expect(ActionMix().pickActivity(from: [], isNight: true, roll: 0) == nil, "nothing to pick")
+    mix.setShare(of: .hill, to: 100); mix.setShare(of: .hill, to: 50)
+    expect(near(mix.share(of: .eat), 10), "back from 100% the others start equal")
+    mix.setChance(of: .wave, to: 99)
+    expect(mix.chance(of: .wave) == 30 && near(mix.restChance, 62), "moments are capped, resting is what is left")
+    expect(mix.restRoll(0.61) == .idle && mix.restRoll(0.63) == .oneShot(.cute) && mix.restRoll(0.98) == .oneShot(.wave), "moments follow their odds")
+
+    // 2c. Saved with the settings; old or damaged files fall back.
+    var saved = BehaviorSettings(); saved.actionMix = mix
+    let again = (try? JSONEncoder().encode(saved)).flatMap { try? JSONDecoder().decode(BehaviorSettings.self, from: $0) }
+    expect(again?.actionMix == mix, "odds survive saving")
+    func load(_ json: String) -> ActionMix? { try? JSONDecoder().decode(BehaviorSettings.self, from: Data(json.utf8)).actionMix }
+    expect(load("{}") == ActionMix(), "older settings get the defaults")
+    expect(load(#"{"actionMix":{"activities":{"eat":-5}}}"#) == ActionMix(), "all zero falls back")
+    expect(load(#"{"actionMix":{"moments":{"cute":500,"dance":3}}}"#)?.moments == ["cute": 30, "wave": 4, "review": 1], "values are kept in range")
 
     // 3. The user always wins.
     func busy() -> BehaviorFSM { var p = pet(); _ = p.beginActivity(.sleep, ctx: context()); return p }

@@ -111,6 +111,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 
 | File | Owns | Notes |
 |------|------|-------|
+| `ActionMix.swift` | The user's odds for activities and little moments, and the weighted picks (REQ-BEH-14) | Pure logic; saved as `behavior.actionMix` |
 | `BehaviorFSM.swift` | State machine + weighted random selection; states: idle (~77% dominant), walk-L/R, one-shots (cute/wave/jump/review), rest, corner-park/edge-hide, MenuBarExit/MenuBarEnter, FocusHidden, Hidden | Holds/exit timing pattern: entry 0.18 s, exit 0.32 s (desktop-pet-dog values) |
 | `InteractionHandler.swift` | Click / double-click / drag translation (NSEvent → FSM calls); defers petting-gesture math to `PettingDetector` | Feeds FSM + physics; never mutates window level directly. The right-click menu is separate: `PetContextMenu.swift` |
 | `PettingDetector.swift` | Petting-gesture math: ≥84 px cumulative back-and-forth within 1.25 s → fire; 12 s cooldown; pure value type | Extracted from InteractionHandler so the gesture is unit-tested headlessly (PettingDetector suite) |
@@ -166,7 +167,8 @@ Entry point. Creates `NSApplication`, sets activation policy from
 | `Settings.swift` | JSON model (`settings.json`; written only by `RuleStore`), `schemaVersion` + additive migrations, defaults, reset-to-defaults; covers rules, protected apps, chat provider config (active provider, per-provider settings, safe-mode), behavior prefs | Codable; round-trip + migration unit tested |
 | `SettingsFile.swift` | Reads `settings.json` piece by piece, falls back to the backup, detects newer schemas and reports what happened | Pure reading, never writes (REQ-SYS-06) |
 | `Permissions.swift` | The two optional macOS permissions: wording, status, request, System Settings links, behind the `PermissionAccess` seam | The only place that can trigger a macOS prompt, and only from the Setup tab's buttons (REQ-SYS-07) |
-| `SettingsRootView.swift` | SwiftUI tabs: Pet / Behavior / Schedule / Setup; Chat is hidden while `ChatSettings.isOffered` is false. Setup includes permissions and opt-in update checks | AppKit elsewhere; SwiftUI only here (conventions, scaffolding.md). Named `SettingsRootView`, not `SettingsWindow` |
+| `ActionsTab.swift` | Settings ▸ Actions: percentage and slider per action (REQ-BEH-14) | Activities always total 100% |
+| `SettingsRootView.swift` | SwiftUI tabs: Pet / Behavior / Actions / Schedule / Setup; Chat is hidden while `ChatSettings.isOffered` is false. Setup includes permissions and opt-in update checks | AppKit elsewhere; SwiftUI only here (conventions, scaffolding.md). Named `SettingsRootView`, not `SettingsWindow` |
 
 ## `assets/` — data only, no code
 
@@ -204,7 +206,7 @@ Shipped suites (24 green via `scripts/test.sh`):
 | `PlatformTests.swift` | Platform physics + FSM: land-on / miss-through / highest-wins / stand / drop / constrained stroll (REQ-BEH-09) |
 | `DockFloorTests.swift` | True-floor Dock model: auto-mount / walk-off drop / fidget on Dock vs icon / menu-bar step-down / floor-only regression (REQ-BEH-08 revised) |
 | `KeepAwakeTests.swift` | Keep awake (built-in caffeinate): settings round-trip + legacy-JSON default-off + IOKit manager lifecycle (REQ-BEH-12) |
-| `ActivityTests.swift` | Activities: random start, fit on screen, interruption, hill and swing exits, settings (REQ-BEH-13) |
+| `ActivityTests.swift` | Activities: random start, fit on screen, interruption, hill and swing exits, settings, action odds (REQ-BEH-13, REQ-BEH-14) |
 | `PanelLevelTests.swift` | Dock-perch z-order (pet = Dock+1, overlays = Dock+2) |
 | `ScheduleEngineTests.swift` | Firing with injected clock, idempotence, catch-up, edits after today's time, close warning, registry dispatch, app-not-found pause/resume, Chrome re-adoption, process identity |
 | `SafetyRailsTests.swift` | Rail pipeline order + per-rail verdicts |

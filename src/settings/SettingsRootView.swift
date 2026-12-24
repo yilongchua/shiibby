@@ -34,7 +34,7 @@ struct SettingsRootView: View {
     @State private var grantedAtOpen: Set<Permission> = []
     private let refresh = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
-    enum Tab: String, CaseIterable { case pet = "Pet", behavior = "Behavior", schedule = "Schedule", chat = "Chat", setup = "Setup" }
+    enum Tab: String, CaseIterable { case pet = "Pet", behavior = "Behavior", actions = "Actions", schedule = "Schedule", chat = "Chat", setup = "Setup" }
 
     var body: some View {
         VStack(spacing: 8) {
@@ -43,6 +43,8 @@ struct SettingsRootView: View {
                 PetTab(selectedId: settings.behavior.skinId, isReadOnly: isReadOnly, error: petError, onPick: pickPet)
                     .tabItem { Label("Pet", systemImage: "pawprint.fill") }.tag(Tab.pet)
                 behaviorTab.tabItem { Label("Behavior", systemImage: "figure.walk") }.tag(Tab.behavior)
+                ActionsTab(behavior: $settings.behavior, isReadOnly: isReadOnly) { saveButton }
+                    .tabItem { Label("Actions", systemImage: "slider.horizontal.3") }.tag(Tab.actions)
                 scheduleTab.tabItem { Label("Schedule", systemImage: "calendar") }.tag(Tab.schedule)
                 if ChatSettings.isOffered {
                     chatTab.tabItem { Label("Chat", systemImage: "bubble.left") }.tag(Tab.chat)

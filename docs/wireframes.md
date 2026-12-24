@@ -92,7 +92,7 @@ stateDiagram-v2
 ```
 
 Weights are per-decision rolls after each behavior ends (rest roll: 88% idle,
-7% cute, 4% wave, 1% review). Walk targets 140–360 px at ~42 px/s.
+7% cute, 4% wave, 1% review by default; adjustable in Settings ▸ Actions). Walk targets 140–360 px at ~42 px/s.
 
 ### Dock perch & jump-off (REQ-BEH-08, revised 2026-12-11)
 

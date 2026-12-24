@@ -29,7 +29,7 @@ func runBehaviorFSMTests() -> [String] {
         return CGFloat((seed >> 11) & 0xFFFFF) / 0xFFFFF
     }
     for _ in 0..<10000 {
-        switch BehaviorFSM.restRoll(nextRand()) {
+        switch ActionMix().restRoll(nextRand()) {
         case .idle: counts[0] += 1
         case .oneShot(.cute): counts[1] += 1
         case .oneShot(.wave): counts[2] += 1

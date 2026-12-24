@@ -101,6 +101,7 @@ final class PetController {
 
     func applySettings(_ s: Settings) {
         settings = s
+        fsm.mix = s.behavior.actionMix
         focusGuard.configure(
             fullscreenRatio: CGFloat(s.behavior.fullscreenRatio),
             typingWindow: s.behavior.typingGuardSeconds,

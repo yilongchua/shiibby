@@ -153,6 +153,10 @@ struct BehaviorFSM {
     /// How long each one-shot lasts; picture pets use the length of their artwork.
     var oneShotDuration: (OneShotBehavior) -> CGFloat = { $0.duration }
 
+    /// REQ-BEH-14: the user's odds for activities and little moments (after a
+    /// walk or landing: 88% rest, 7% cute, 4% wave, 1% review by default).
+    var mix = ActionMix()
+
     /// How long an activity lasts, and how far from its start (right, up) the
     /// pet is when it ends. Picture pets use their artwork.
     var activityDuration: (Activity) -> CGFloat = { $0.duration }
@@ -212,30 +216,12 @@ struct BehaviorFSM {
         return min(m, arrowComboMaxMultiplier)
     }
 
-    /// Wireframes §3 rest roll after each behavior ends:
-    /// 88% idle, 7% cute, 4% wave, 1% review.
-    static func restRoll(_ r: CGFloat) -> Behavior {
-        if r < 0.88 { return .idle }
-        if r < 0.95 { return .oneShot(.cute) }
-        if r < 0.99 { return .oneShot(.wave) }
-        return .oneShot(.review)
-    }
-
     static func rollIdleBeforeWalk(_ rng: () -> CGFloat) -> CGFloat {
         idleBeforeWalkRange.lowerBound + rng() * (idleBeforeWalkRange.upperBound - idleBeforeWalkRange.lowerBound)
     }
 
     static func rollActivityWait(_ rng: () -> CGFloat) -> CGFloat {
         activityWaitRange.lowerBound + rng() * (activityWaitRange.upperBound - activityWaitRange.lowerBound)
-    }
-
-    /// Any activity except the last one; at night a nap six times in ten.
-    static func pickActivity(from all: [Activity], last: Activity?, isNight: Bool, rng: () -> CGFloat) -> Activity? {
-        let fresh = all.filter { $0 != last }
-        let choices = fresh.isEmpty ? all : fresh
-        guard !choices.isEmpty else { return nil }
-        if isNight, choices.contains(.sleep), rng() < 0.6 { return .sleep }
-        return choices[min(choices.count - 1, Int(rng() * CGFloat(choices.count)))]
     }
 
     static func rollDockJumpWait(_ rng: () -> CGFloat) -> CGFloat {
@@ -617,8 +603,7 @@ struct BehaviorFSM {
                 if perched, !ctx.activities.isEmpty {
                     activityWait -= d
                     if activityWait <= 0,
-                       let next = Self.pickActivity(from: ctx.activities, last: lastActivity,
-                                                    isNight: ctx.isNight, rng: rng),
+                       let next = mix.pickActivity(from: ctx.activities, isNight: ctx.isNight, roll: rng()),
                        beginActivity(next, ctx: ctx) {
                         return events
                     }
@@ -683,7 +668,7 @@ struct BehaviorFSM {
                 if rng() > 1.0 - BehaviorFSM.dockJumpChance {
                     _ = beginDockJump()
                 } else {
-                    behavior = BehaviorFSM.restRoll(rng())
+                    behavior = mix.restRoll(rng())
                 }
                 arrowWalking = false
                 behaviorTime = 0
@@ -694,7 +679,7 @@ struct BehaviorFSM {
 
         case .oneShot(let o):
             if behaviorTime >= oneShotDuration(o) {
-                behavior = BehaviorFSM.restRoll(rng())
+                behavior = mix.restRoll(rng())
                 behaviorTime = 0
                 idleWait = 0
                 nextWalkIn = Self.rollIdleBeforeWalk(rng)
@@ -734,7 +719,7 @@ struct BehaviorFSM {
             squash = max(0, squash * (1 - d / BehaviorFSM.settleDuration))
             if behaviorTime >= BehaviorFSM.settleDuration {
                 squash = 0
-                behavior = BehaviorFSM.restRoll(rng())
+                behavior = mix.restRoll(rng())
                 behaviorTime = 0
                 idleWait = 0
                 nextWalkIn = Self.rollIdleBeforeWalk(rng)
