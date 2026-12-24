@@ -33,16 +33,17 @@ struct PetSkin: Equatable {
     }
 
     /// Pets removed from the choices; anyone who had one gets the first pet.
-    static let retiredIds: Set<String> = ["shiibby", "midnight"]
+    static let retiredIds: Set<String> = [
+        "shiibby", "midnight", "rabbit-plush-3", "capybara-3", "penguin-2", "sleepy-giant", "sleepy-giant-2",
+    ]
 
     private static let illustratedNames = [
         ("shiba", "Shibby"), ("bernese", "Bernese"), ("border-collie", "Border Collie"),
         ("rabbit-plush", "Cocoa"), ("rabbit-simple", "Pebble"), ("capybara", "Capybara"),
-        ("penguin", "Penguin"), ("seal", "Seal"), ("sleepy-giant", "Snoozy"),
+        ("penguin", "Penguin"), ("seal", "Seal"),
         ("rabbit-plush-2", "Cocoa 2"), ("rabbit-simple-2", "Pebble 2"), ("capybara-2", "Capybara 2"),
-        ("penguin-2", "Penguin 2"), ("seal-2", "Seal 2"), ("sleepy-giant-2", "Snoozy 2"),
-        ("rabbit-plush-3", "Cocoa 3"), ("rabbit-simple-3", "Pebble 3"), ("capybara-3", "Capybara 3"),
-        ("penguin-3", "Penguin 3"), ("seal-3", "Seal 3"),
+        ("seal-2", "Seal 2"),
+        ("rabbit-simple-3", "Pebble 3"), ("penguin-3", "Penguin 3"), ("seal-3", "Seal 3"),
     ]
 
     /// The picture pets whose artwork is complete in `folder`.

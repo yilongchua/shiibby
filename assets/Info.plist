@@ -6,6 +6,8 @@
     <string>shiibby</string>
     <key>CFBundleDisplayName</key>
     <string>shiibby</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>local.shiibby</string>
     <key>CFBundleExecutable</key>

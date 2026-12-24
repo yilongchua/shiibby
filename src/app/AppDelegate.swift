@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let petMenu = PetContextMenu()
     private var settingsWindow: NSWindow?
     private var globalKeyMonitor: Any?
+    private let arrowTap = ArrowKeyTap()
 
     // Chat (M4): registry + availability probing + bubble UI.
     private var chatRegistry: ProviderRegistry?
@@ -162,6 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Needs Accessibility (same grant as REQ-BEH-09); no-ops without it.
             // Plain arrows are not consumed, so they still reach the focused app.
             let isArrow = (123...126).contains(Int(event.keyCode))
+            // With the active tap running, arrows are handled (and consumed)
+            // there; this passive path is only the no-tap fallback.
+            if isArrow, self.arrowTap.isRunning { return }
             if self.settings.behavior.keyboardControl, isArrow {
                 if event.type == .keyDown { self.petController.handleArrowDown(event.keyCode) }
                 else { self.petController.handleArrowUp(event.keyCode) }
@@ -171,6 +175,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.focusGuard.noteLocalKey()
             self.wellness?.noteActivity()
         }
+        // Active tap: consume arrows only while the user is interacting with the pet.
+        arrowTap.isEngaged = { [weak self] in
+            guard let self else { return false }
+            return self.settings.behavior.keyboardControl && self.petController.isEngaged
+        }
+        arrowTap.onArrow = { [weak self] code, down in
+            guard let self else { return }
+            if down { self.petController.handleArrowDown(code); self.wellness?.noteActivity() }
+            else { self.petController.handleArrowUp(code) }
+        }
+        _ = arrowTap.start()
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
             self?.focusGuard.noteLocalKey()
             self?.wellness?.noteActivity()
@@ -178,7 +193,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // Activity notes from mouse movement keep the wellness work-window honest.
-        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel]) { [weak self] _ in
+        globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel]) { [weak self] event in
+            // A click in another app ends "interacting with the pet" (arrows go back to that app).
+            if event.type != .scrollWheel { self?.petController.disengage() }
             self?.wellness?.noteActivity()
         }
 
@@ -406,6 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dockPanel.stop()
         keepAwake.setActive(false)
         petController?.stop()
+        arrowTap.stop()
         if let m = globalKeyMonitor { NSEvent.removeMonitor(m) }
         if let m = localKeyMonitor { NSEvent.removeMonitor(m) }
         if let m = globalMouseMonitor { NSEvent.removeMonitor(m) }

@@ -34,6 +34,8 @@ No picture or name of an existing character goes into a prompt, and a design tha
 | Seal 3 | 5004 | none; walk, run, sit, wave, jump, dragged, falling at 80 % size |
 | Seal 2 | 5002 | none; walk, run, sit, wave, jump, dragged, falling at 80 % size |
 
+Removed from the app on 2026-12-24: Cocoa 3, Capybara 3, Penguin 2, Snoozy and Snoozy 2. Their recipes stay here for reference.
+
 ## What works
 
 - Seed 9003 kept the backdrop plain in every clip. On pink, 9001 and 9002 changed it; on blue they were fine.

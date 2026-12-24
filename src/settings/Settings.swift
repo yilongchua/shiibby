@@ -217,6 +217,7 @@ struct BehaviorSettings: Codable, Equatable {
     var keepAwakeEnabled: Bool = false   // REQ-BEH-12: keep Mac awake (built-in caffeinate -id); default off
     var nudgesEnabled: Bool = true
     var jokesEnabled: Bool = true
+    var hideWhileTyping: Bool = false   // REQ-BEH-05(a): hide the pet for typingGuardSeconds after a keydown
     var typingGuardSeconds: Double = 3.0
     var fullscreenRatio: Double = 0.98
     var meetingPatterns: [String] = ["Huddle", "Calling"]
@@ -231,7 +232,7 @@ struct BehaviorSettings: Codable, Equatable {
 
     private enum CodingKeys: String, CodingKey {
         case skinId, petScale, walksEnabled, iconPerching, keyboardControl, keepAwakeEnabled, nudgesEnabled, jokesEnabled
-        case typingGuardSeconds, fullscreenRatio, meetingPatterns
+        case hideWhileTyping, typingGuardSeconds, fullscreenRatio, meetingPatterns
         case meetingDetectionEnabled, cameraProbeEnabled, mediaAppBundleIds
     }
 
@@ -246,6 +247,7 @@ struct BehaviorSettings: Codable, Equatable {
         keepAwakeEnabled = try c.decodeIfPresent(Bool.self, forKey: .keepAwakeEnabled) ?? d.keepAwakeEnabled
         nudgesEnabled = try c.decodeIfPresent(Bool.self, forKey: .nudgesEnabled) ?? d.nudgesEnabled
         jokesEnabled = try c.decodeIfPresent(Bool.self, forKey: .jokesEnabled) ?? d.jokesEnabled
+        hideWhileTyping = try c.decodeIfPresent(Bool.self, forKey: .hideWhileTyping) ?? d.hideWhileTyping
         typingGuardSeconds = try c.decodeIfPresent(Double.self, forKey: .typingGuardSeconds) ?? d.typingGuardSeconds
         fullscreenRatio = try c.decodeIfPresent(Double.self, forKey: .fullscreenRatio) ?? d.fullscreenRatio
         meetingPatterns = try c.decodeIfPresent([String].self, forKey: .meetingPatterns) ?? d.meetingPatterns
@@ -264,6 +266,7 @@ struct BehaviorSettings: Codable, Equatable {
         try c.encode(keepAwakeEnabled, forKey: .keepAwakeEnabled)
         try c.encode(nudgesEnabled, forKey: .nudgesEnabled)
         try c.encode(jokesEnabled, forKey: .jokesEnabled)
+        try c.encode(hideWhileTyping, forKey: .hideWhileTyping)
         try c.encode(typingGuardSeconds, forKey: .typingGuardSeconds)
         try c.encode(fullscreenRatio, forKey: .fullscreenRatio)
         try c.encode(meetingPatterns, forKey: .meetingPatterns)

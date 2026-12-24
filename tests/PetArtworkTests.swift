@@ -34,11 +34,11 @@ func runPetArtworkTests() -> [String] {
         }
         try? JSONSerialization.data(withJSONObject: table).write(to: root.appendingPathComponent("\(id)/motions.json"))
     }
-    write("shiba"); write("bernese"); write("border-collie")
+    write("shiba"); write("bernese"); write("border-collie"); write("sleepy-giant")   // a removed pet
     try? fm.removeItem(at: root.appendingPathComponent("bernese/wave/02.png"))
     try? Data("{".utf8).write(to: root.appendingPathComponent("border-collie/motions.json"))
     let found = PetSkin.illustrated(in: root)
-    expect(found.map(\.id) == ["shiba"], "only the complete pet is offered, got \(found.map(\.id))")
+    expect(found.map(\.id) == ["shiba"], "only complete pets that were not removed are offered, got \(found.map(\.id))")
     expect(PetSkin.illustrated(in: nil).isEmpty, "no artwork folder")
     if let art = found.first?.artwork {
         for name in PetArtwork.required + [.landed, .rising] {

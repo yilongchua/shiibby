@@ -109,10 +109,7 @@ struct SettingsRootView: View {
             Toggle("Keep Mac awake (caffeinate)", isOn: $settings.behavior.keepAwakeEnabled)
             Toggle("Wellness nudges", isOn: $settings.behavior.nudgesEnabled)
             Toggle("Jokes on double-click", isOn: $settings.behavior.jokesEnabled)
-            Toggle("Hide while typing / fullscreen / media", isOn: Binding(
-                get: { true },
-                set: { _ in } // always on in v0; per-signal toggles land later
-            ))
+            Toggle("Hide while typing", isOn: $settings.behavior.hideWhileTyping)
             Toggle("Meeting auto-hide (needs Screen Recording, see Setup)", isOn: $settings.behavior.meetingDetectionEnabled)
             saveButton
         }

@@ -26,7 +26,9 @@ final class FocusGuard {
         lastKeyTime = CACurrentMediaTime()
     }
 
-    func configure(fullscreenRatio: CGFloat, typingWindow: CFTimeInterval, mediaBundleIds: [String]) {
+    func configure(fullscreenRatio: CGFloat, typingWindow: CFTimeInterval, mediaBundleIds: [String],
+                   typingEnabled: Bool = true) {
+        self.typingEnabled = typingEnabled
         self.fullscreenRatio = fullscreenRatio
         self.typingWindow = typingWindow
         self.mediaBundleIds = Set(mediaBundleIds)

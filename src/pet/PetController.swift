@@ -99,7 +99,8 @@ final class PetController {
         focusGuard.configure(
             fullscreenRatio: CGFloat(s.behavior.fullscreenRatio),
             typingWindow: s.behavior.typingGuardSeconds,
-            mediaBundleIds: s.behavior.mediaAppBundleIds)
+            mediaBundleIds: s.behavior.mediaAppBundleIds,
+            typingEnabled: s.behavior.hideWhileTyping)
         let skin = PetSkin.skin(id: s.behavior.skinId)
         view.pose.skin = skin
         fsm.oneShotDuration = { shot in
@@ -150,10 +151,22 @@ final class PetController {
 
     // MARK: - keyboard control (REQ-BEH-10)
 
+    /// "Interacting with the pet": hovering it, or clicked / dragged / petted it
+    /// (or used the arrows) within the last 10 s and not clicked elsewhere since.
+    /// Arrow keys are only taken from other apps while this is true.
+    private var engagedUntil: CFTimeInterval = 0
+    func noteEngaged() { engagedUntil = CACurrentMediaTime() + 10 }
+    func disengage() { engagedUntil = 0 }
+    var isEngaged: Bool {
+        guard panel.isVisible, !isHidden else { return false }
+        return CACurrentMediaTime() < engagedUntil || panel.frame.contains(NSEvent.mouseLocation)
+    }
+
     /// Arrow-key down: ← / → walk, ↑ jump. Called by AppDelegate's global key
     /// monitor (fires only with Accessibility granted). No-op if the pet isn't
     /// in a controllable state.
     func handleArrowDown(_ keyCode: UInt16) {
+        noteEngaged()
         switch keyCode {
         case 126:
             // ↑ jump; pressed again mid-air → double jump (REQ-BEH-11).
@@ -395,6 +408,7 @@ final class PetController {
             // A mouse click is NOT typing — must not feed the focus-guard hide
             // signal, which made the pet vanish for ~3 s on every click.
             self.wellness?.noteActivity()
+            self.noteEngaged()
             _ = self.fsm.handleClick()
         }
         interaction.onDoubleClick = { [weak self] in
@@ -407,14 +421,17 @@ final class PetController {
         interaction.onPetted = { [weak self] in
             guard let self else { return }
             self.wellness?.noteActivity()
+            self.noteEngaged()
             if self.fsm.handlePet() { /* expectant reaction started */ }
         }
         interaction.onHover = { [weak self] in
+            self?.noteEngaged()
             // Hover anywhere over the panel while edge-hidden = peek hover
             // → hop-back emergence (REQ-BEH-04). No-op in other states.
             _ = self?.fsm.handleEdgePeekHover()
         }
         interaction.onDragBegan = { [weak self] in
+            self?.noteEngaged()
             self?.fsm.beginDrag()
             self?.bubbles.suppressDragging = true
             self?.bubbles.dismiss()
