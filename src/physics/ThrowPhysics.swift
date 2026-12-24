@@ -61,7 +61,7 @@ enum ThrowPhysics {
     /// `platforms` defaults to empty → identical to the floor-only behaviour.
     /// dt is clamped so a stalled runloop can't tunnel the body through walls.
     static func step(_ b: inout Body, dt: CGFloat, bounds: CGRect,
-                     platforms: [Platform] = []) -> StepOutcome {
+                     platforms: [Platform] = [], halfWidth wallHalfWidth: CGFloat = 24) -> StepOutcome {
         var out = StepOutcome()
         guard b.airborne else { return out }
         let h = min(dt, 1.0 / 30.0)
@@ -73,7 +73,7 @@ enum ThrowPhysics {
         b.y += b.vy * h
         b.angle += b.spin * h
 
-        let halfWidth: CGFloat = 24
+        let halfWidth = max(24, wallHalfWidth)
         if b.x - halfWidth < bounds.minX {
             b.x = bounds.minX + halfWidth
             b.vx = -b.vx * restitution

@@ -52,6 +52,23 @@ func runBehaviorFSMTests() -> [String] {
         expect(target >= 20 && target <= 1420, "walk target \(target) inside bounds", &f)
     }
 
+    // 2b. With the pet's real half-width, targets keep the whole body on screen
+    // and a roll that would hit an edge turns around instead of being clamped.
+    seed = 4242
+    for start in [CGFloat(60), 130, 700, 1310, 1380] {
+        for _ in 0..<300 {
+            let t = BehaviorFSM.rollWalkTarget(from: start, bounds: testBounds, halfWidth: 90, rng: nextRand)
+            expect(t >= 90 && t <= 1350, "walk target \(t) from \(start) keeps 90px clearance", &f)
+        }
+    }
+    // Near the right edge every roll must head left (turn around), never idle at the wall.
+    var allLeft = true
+    for _ in 0..<200 {
+        let t = BehaviorFSM.rollWalkTarget(from: 1340, bounds: testBounds, halfWidth: 90, rng: nextRand)
+        if t >= 1340 - 100 { allLeft = false }
+    }
+    expect(allLeft, "walk near the right edge turns around to the left", &f)
+
     // 3. Documented constants.
     expect(BehaviorFSM.walkSpeed == 42, "walk speed 42", &f)
     expect(BehaviorFSM.runSpeed == 63, "run speed 63 (1.5× walk)", &f)

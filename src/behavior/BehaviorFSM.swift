@@ -16,6 +16,10 @@ struct BehaviorFSMContext {
     /// platform (the Dock) is auto-hopped onto by a grounded pet entering its
     /// span.
     var platforms: [Platform] = []
+    /// Half the pet's drawn width (px). Walk targets, corner parking and
+    /// thrown-body wall hits keep the pet's whole body on screen instead of
+    /// only its feet point. 0 = legacy margins.
+    var halfWidth: CGFloat = 0
 }
 
 enum OneShotBehavior: Equatable {
@@ -181,14 +185,19 @@ struct BehaviorFSM {
         dockJumpIdleRange.lowerBound + rng() * (dockJumpIdleRange.upperBound - dockJumpIdleRange.lowerBound)
     }
 
-    static func rollWalkTarget(from x: CGFloat, bounds: CGRect, rng: () -> CGFloat) -> CGFloat {
+    /// `halfWidth` is half the drawn pet width: the feet point never gets closer
+    /// to a screen edge than that, so the body stays fully visible. A roll that
+    /// would run past an edge turns around and walks the other way.
+    static func rollWalkTarget(from x: CGFloat, bounds: CGRect, halfWidth: CGFloat = 0,
+                               rng: () -> CGFloat) -> CGFloat {
         let dist = walkTargetRange.lowerBound + rng() * (walkTargetRange.upperBound - walkTargetRange.lowerBound)
         let dir: CGFloat = rng() < 0.5 ? -1 : 1
+        let lo = bounds.minX + max(20, halfWidth)
+        let hi = bounds.maxX - max(20, halfWidth)
         var target = x + dir * dist
-        // Steer back toward the middle when close to an edge.
-        if target < bounds.minX + 40 { target = x + abs(dist) }
-        if target > bounds.maxX - 40 { target = x - abs(dist) }
-        return min(max(target, bounds.minX + 20), bounds.maxX - 20)
+        // Change direction instead of walking into (or along) an edge.
+        if target < lo || target > hi { target = x - dir * dist }
+        return min(max(target, lo), hi)
     }
 
     /// Animation the controller should render for the current behavior.
@@ -368,7 +377,7 @@ struct BehaviorFSM {
     /// key-up stops it (`arrowStop`). Only from grounded, controllable states.
     /// Active control, so it resets the idle / corner-park / edge-hide / fidget
     /// timers just like a click or pet.
-    mutating func arrowWalk(dir: CGFloat, bounds: CGRect) {
+    mutating func arrowWalk(dir: CGFloat, bounds: CGRect, halfWidth: CGFloat = 0) {
         switch behavior {
         case .idle, .walk, .oneShot, .cornerParked:
             break
@@ -388,8 +397,8 @@ struct BehaviorFSM {
         let mult = BehaviorFSM.arrowStepMultiplier(combo: arrowCombo)
         arrowSpeedMult = mult
         let step = BehaviorFSM.arrowBaseStep * mult
-        let lo = bounds.minX + 20
-        let hi = bounds.maxX - 20
+        let lo = bounds.minX + max(20, halfWidth)
+        let hi = bounds.maxX - max(20, halfWidth)
         walkTarget = min(hi, max(lo, x + dir * step))
         facingRight = dir > 0
         behavior = .walk
@@ -512,7 +521,8 @@ struct BehaviorFSM {
                     // corner target is off-perch and would drop the pet.
                     cornerReached = false
                     edgeWait = BehaviorFSM.edgeWaitAfter
-                    walkTarget = (x < ctx.screenBounds.midX) ? ctx.screenBounds.minX + 30 : ctx.screenBounds.maxX - 30
+                    let cornerInset = max(30, ctx.halfWidth)
+                    walkTarget = (x < ctx.screenBounds.midX) ? ctx.screenBounds.minX + cornerInset : ctx.screenBounds.maxX - cornerInset
                     facingRight = walkTarget > x
                     behavior = .cornerParked
                     behaviorTime = 0
@@ -581,7 +591,7 @@ struct BehaviorFSM {
         case .airborne:
             guard var body = airBody else { break }
             let out = ThrowPhysics.step(&body, dt: d, bounds: ctx.screenBounds,
-                                        platforms: ctx.platforms)
+                                        platforms: ctx.platforms, halfWidth: ctx.halfWidth)
             airBody = body   // persist the stepped body — otherwise every tick
                              // re-simulates from the original launch state
             x = body.x
@@ -650,7 +660,7 @@ struct BehaviorFSM {
                 break
             }
             let out = ThrowPhysics.step(&body, dt: d, bounds: ctx.screenBounds,
-                                        platforms: ctx.platforms)
+                                        platforms: ctx.platforms, halfWidth: ctx.halfWidth)
             airBody = body   // persist the stepped body (see .airborne)
             x = body.x
             y = max(0, body.y)   // screen-local bounds (floor = 0)
@@ -713,7 +723,7 @@ struct BehaviorFSM {
             let lo = p.minX + 6, hi = p.maxX - 6
             walkTarget = hi > lo ? lo + rng() * (hi - lo) : x
         } else {
-            walkTarget = Self.rollWalkTarget(from: x, bounds: ctx.screenBounds, rng: rng)
+            walkTarget = Self.rollWalkTarget(from: x, bounds: ctx.screenBounds, halfWidth: ctx.halfWidth, rng: rng)
         }
         facingRight = walkTarget > x
         behavior = .walk

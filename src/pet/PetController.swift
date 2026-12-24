@@ -178,8 +178,8 @@ final class PetController {
             if !fsm.beginDockJump(direction: fsm.facingRight ? 1 : -1) {
                 _ = fsm.tryDoubleJump()
             }
-        case 123: fsm.arrowWalk(dir: -1, bounds: screenLocalBounds())          // ← left
-        case 124: fsm.arrowWalk(dir: 1, bounds: screenLocalBounds())           // → right
+        case 123: fsm.arrowWalk(dir: -1, bounds: screenLocalBounds(), halfWidth: bodyHalfWidth())          // ← left
+        case 124: fsm.arrowWalk(dir: 1, bounds: screenLocalBounds(), halfWidth: bodyHalfWidth())           // → right
         default: break
         }
     }
@@ -210,11 +210,34 @@ final class PetController {
             screenTop: screen.frame.height,
             walksEnabled: settings.behavior.walksEnabled,
             focusSuppressed: focusGuard.shouldHide,
-            platforms: platformProvider() + iconPlatforms + dockPlatformList())
+            platforms: platformProvider() + iconPlatforms + dockPlatformList(),
+            halfWidth: bodyHalfWidth())
 
         let events = fsm.tick(dt: dt, ctx: ctx)
         handle(events: events)
         render()
+    }
+
+    /// Half the drawn width of the pet (widest of its resting and walking
+    /// poses, either facing, at the current size), so walking keeps the whole
+    /// body on screen rather than just the feet point.
+    private func bodyHalfWidth() -> CGFloat {
+        let grow = max(1, CGFloat(settings.behavior.petScale))
+        let rect = NSRect(x: 0, y: 0, width: PetSprite.canvasSize.width * grow,
+                          height: PetSprite.canvasSize.height * grow)
+        var widest: CGFloat = 0
+        for anim in [PetAnimationName.idle, .walk] {
+            for facing in [true, false] {
+                var pose = view.pose
+                pose.animation = anim; pose.facingRight = facing
+                pose.scale = 1; pose.squash = 0; pose.alpha = 1
+                if let b = PetSprite.visibleBounds(pose: pose, in: rect) {
+                    widest = max(widest, max(abs(b.minX - rect.midX), abs(b.maxX - rect.midX)))
+                }
+            }
+        }
+        // Small breathing room; never more than a quarter of the screen.
+        return min(widest + 4, screen.frame.width / 4)
     }
 
     /// Screen-local coordinates: origin at the screen's bottom-left, y-up.
