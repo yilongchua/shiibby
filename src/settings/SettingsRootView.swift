@@ -138,6 +138,7 @@ struct SettingsRootView: View {
                 Text("Size")
             }
             Toggle("Walks enabled", isOn: $settings.behavior.walksEnabled)
+            Toggle("Activities (eat, drink, nap, swing, hill, chase tail)", isOn: $settings.behavior.activitiesEnabled)
             Toggle("Perch on desktop icons (needs Accessibility)", isOn: $settings.behavior.iconPerching)
             Toggle("Arrow-key control (↑ jump, ← → walk)", isOn: $settings.behavior.keyboardControl)
             Toggle("Keep Mac awake (caffeinate)", isOn: $settings.behavior.keepAwakeEnabled)

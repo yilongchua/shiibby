@@ -56,8 +56,31 @@ Lengths match the app's current timing. Frames assume 12 per second.
 | 11 | `landed` | On landing | Still | 0.3 s | 1 | Low crouch; the app adds the squash |
 | 12 | `rising` | Shrinking into the menu bar | Still | 0.4 s | 1 | Tucked up, looking upward; the app shrinks it |
 
-That is 182 frames per character. Sleeping would be a natural 13th motion, but
-it needs new behaviour in the app, so it is left out of the first set.
+That is 182 frames per character. Sleeping came later, as one of the activities below.
+
+### Activities (added 2026-12-24)
+
+Six optional motions with their prop drawn into the picture. A pet offers only the
+ones its folder contains.
+
+| Motion | Type | Plays for | Notes |
+|---|---|---|---|
+| `eat` | Loop | 9 s | Food differs by pet: Shibby bone biscuits, Bernese a meat bone, Border Collie kibble, Carrot and Bunny a carrot, Capybara watermelon, Penguin 3 and Seal a fish |
+| `drink` | Loop | 7 s | White water bowl |
+| `sleep` | Loop | 60 s | Yellow spotted blanket |
+| `swing` | Loop | 14 s | 24 frames per second; the others use 12 |
+| `hill` | Once | 5 s | The same hill for every pet; the pet hops off the top |
+| `tail` | Loop | 5 s | Spins on the spot |
+
+Three extra `motions.json` fields: `canvas` is the picture size in 200-point canvases
+(1 to 3, grown around the feet); `exit` is where the pet leaves the scene, in
+points right of and above its feet. `reach` is the furthest the pictures extend behind
+and in front of the pet's middle, so the whole movement stays on screen.
+
+How they are made: a pose picture per scene (Qwen-Image-Edit-2511), then a 5-second
+MiniMax H3 clip with that pose as first and last frame. The hill uses two pictures,
+at the foot and on the top. The background is flat pink (236, 120, 214), since green
+would remove the hill. The scripts are in `artwork-h3/tools/activities/` (local only).
 
 ## Style sheet: the same for every picture
 

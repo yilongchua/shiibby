@@ -204,6 +204,7 @@ Shipped suites (24 green via `scripts/test.sh`):
 | `PlatformTests.swift` | Platform physics + FSM: land-on / miss-through / highest-wins / stand / drop / constrained stroll (REQ-BEH-09) |
 | `DockFloorTests.swift` | True-floor Dock model: auto-mount / walk-off drop / fidget on Dock vs icon / menu-bar step-down / floor-only regression (REQ-BEH-08 revised) |
 | `KeepAwakeTests.swift` | Keep awake (built-in caffeinate): settings round-trip + legacy-JSON default-off + IOKit manager lifecycle (REQ-BEH-12) |
+| `ActivityTests.swift` | Activities: random start, fit on screen, interruption, hill and swing exits, settings (REQ-BEH-13) |
 | `PanelLevelTests.swift` | Dock-perch z-order (pet = Dock+1, overlays = Dock+2) |
 | `ScheduleEngineTests.swift` | Firing with injected clock, idempotence, catch-up, edits after today's time, close warning, registry dispatch, app-not-found pause/resume, Chrome re-adoption, process identity |
 | `SafetyRailsTests.swift` | Rail pipeline order + per-rail verdicts |

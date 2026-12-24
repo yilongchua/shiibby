@@ -119,7 +119,36 @@ final class PetController {
             }
             return skin.artwork?.motions[name.rawValue]?.seconds ?? shot.duration
         }
-        view.pose.sizeScale = CGFloat(s.behavior.petScale)
+        // REQ-BEH-13: length, end point and room needed come from the pictures.
+        let size = CGFloat(s.behavior.petScale)
+        fsm.activityDuration = { activity in
+            guard let m = skin.artwork?.motions[activity.rawValue] else { return activity.duration }
+            // Repeating movements end on a whole turn, so they never stop mid-bite.
+            return m.repeats ? max(1, (activity.duration / m.seconds).rounded()) * m.seconds : m.seconds
+        }
+        fsm.activityExit = { activity in
+            guard let out = skin.artwork?.motions[activity.rawValue]?.exit else { return .zero }
+            return CGVector(dx: CGFloat(out[0]) * size, dy: CGFloat(out[1]) * size)
+        }
+        fsm.activityReach = { activity in
+            if let r = skin.artwork?.motions[activity.rawValue]?.reach {
+                return (max(0, CGFloat(r[0])) * size, max(0, CGFloat(r[1])) * size)
+            }
+            guard let art = skin.artwork, let name = PetAnimationName(rawValue: activity.rawValue),
+                  let drawn = art.opaqueBounds(for: PetPose(animation: name, skin: skin)) else { return (0, 0) }
+            let mid = PetSprite.canvasSize.width / 2
+            return (max(0, mid - drawn.minX) * size, max(0, drawn.maxX - mid) * size)
+        }
+        view.pose.sizeScale = size
+    }
+
+    // MARK: - activities (REQ-BEH-13)
+
+    var availableActivities: [Activity] { PetSkin.skin(id: settings.behavior.skinId).artwork?.activities ?? [] }
+
+    func startActivity(_ activity: Activity) {
+        guard availableActivities.contains(activity) else { return }
+        fsm.beginActivity(activity, ctx: context())
     }
 
     func start() {
@@ -130,6 +159,7 @@ final class PetController {
 
     func stop() {
         animator.stop()
+        if fadeStart != nil { leftover.panel.orderOut(nil); fadeStart = nil }
         panel.orderOut(nil)
     }
 
@@ -192,6 +222,12 @@ final class PetController {
     // MARK: - tick
 
     private func tick(dt: CGFloat) {
+        let events = fsm.tick(dt: dt, ctx: context())
+        handle(events: events)
+        render()
+    }
+
+    private func context() -> BehaviorFSMContext {
         // Manual/test platforms + live desktop-icon tops (REQ-BEH-09), both in
         // FSM screen-local space. Icon frames arrive in global Cocoa coords and
         // are mapped to this screen's local platforms here — measured from the
@@ -204,18 +240,17 @@ final class PetController {
                 screen: screen.frame,
                 floorOffset: 0)
             : []
-        let ctx = BehaviorFSMContext(
+        let hour = Calendar.current.component(.hour, from: Date())
+        return BehaviorFSMContext(
             screenBounds: screenLocalBounds(),
             statusItemX: statusItemXProvider().map { screenToLocalX($0) },
             screenTop: screen.frame.height,
             walksEnabled: settings.behavior.walksEnabled,
             focusSuppressed: focusGuard.shouldHide,
             platforms: platformProvider() + iconPlatforms + dockPlatformList(),
-            halfWidth: bodyHalfWidth())
-
-        let events = fsm.tick(dt: dt, ctx: ctx)
-        handle(events: events)
-        render()
+            halfWidth: bodyHalfWidth(),
+            activities: settings.behavior.activitiesEnabled && !chatThinking ? availableActivities : [],
+            isNight: hour >= 22 || hour < 6)
     }
 
     /// Half the drawn width of the pet (widest of its resting and walking
@@ -367,7 +402,7 @@ final class PetController {
         // menu-bar choreography, drag and physics always keep their animation.
         if chatThinking {
             switch b {
-            case .idle, .walk, .oneShot, .cornerParked, .edgeHide, .edgeEmerge:
+            case .idle, .walk, .oneShot, .activity, .cornerParked, .edgeHide, .edgeEmerge:
                 anim = .expectant
             default:
                 break
@@ -379,7 +414,7 @@ final class PetController {
             animationStartTime = CACurrentMediaTime()
         }
 
-        let pose = PetPose(
+        var pose = PetPose(
             animation: anim,
             timeInAnimation: CGFloat(CACurrentMediaTime() - animationStartTime),
             facingRight: fsm.facingRight,
@@ -389,6 +424,7 @@ final class PetController {
             skin: skin,
             sizeScale: CGFloat(settings.behavior.petScale),
             thinking: chatThinking)
+        crossfade(to: &pose)
         view.pose = pose
 
         // Position the panel from the feet: the dog's feet sit at
@@ -410,6 +446,42 @@ final class PetController {
         }
     }
 
+    // MARK: - fading props in and out (REQ-BEH-13)
+
+    private static let fadeSeconds: CFTimeInterval = 0.3
+    /// Shows the scene being left where it was, while the pet moves on: the
+    /// hill stays put as the pet jumps off it, the bowl as it is picked up.
+    private lazy var leftover: (panel: PetPanel, view: PetView) = {
+        let p = PetPanel.makePetPanel(), v = PetView(frame: .zero)
+        p.ignoresMouseEvents = true
+        p.contentView = v
+        return (p, v)
+    }()
+    private var fadeStart: CFTimeInterval?
+
+    /// The new scene appears over the old one, which then goes, so the pet
+    /// never turns see-through.
+    private func crossfade(to pose: inout PetPose) {
+        let old = view.pose
+        if old.animation != pose.animation, old.animation.isActivity || pose.animation.isActivity,
+           old.animation != .hidden, pose.animation != .hidden, panel.isVisible {
+            leftover.view.pose = old
+            leftover.view.pose.alpha = 1
+            leftover.panel.setFrame(panel.frame, display: true)
+            leftover.panel.order(.below, relativeTo: panel.windowNumber)
+            fadeStart = CACurrentMediaTime()
+        }
+        guard let start = fadeStart else { return }
+        let t = CGFloat((CACurrentMediaTime() - start) / Self.fadeSeconds)
+        guard t < 1, pose.animation != .hidden else {
+            leftover.panel.orderOut(nil)
+            fadeStart = nil
+            return
+        }
+        pose.alpha *= max(0.05, min(1, 2 * t))
+        leftover.panel.alphaValue = min(1, 2 - 2 * t)
+    }
+
     private var feetOffset: CGFloat {
         // Panel is 200 tall; the dog's feet sit at y=24 inside it.
         PetSprite.feetBaseline
@@ -418,7 +490,10 @@ final class PetController {
     private func positionPanel(feetGlobalX: CGFloat, feetGlobalY: CGFloat,
                                scale: CGFloat = 1, alpha: CGFloat = 1) {
         // Larger sizes get a larger panel, so ears and tails are not cut off.
-        let grow = max(1, CGFloat(settings.behavior.petScale))
+        // Activities with a prop need more room.
+        let art = view.pose.skin.artwork
+        let canvas = (art?.canvasRect(for: view.pose).width ?? PetSprite.canvasSize.width) / PetSprite.canvasSize.width
+        let grow = max(1, CGFloat(settings.behavior.petScale)) * canvas
         let size = NSSize(width: PetSprite.canvasSize.width * grow, height: PetSprite.canvasSize.height * grow)
         if panel.frame.size != size { panel.setContentSize(size) }
         let origin = NSPoint(x: feetGlobalX - size.width / 2, y: feetGlobalY - feetOffset)

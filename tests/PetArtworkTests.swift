@@ -61,6 +61,31 @@ func runPetArtworkTests() -> [String] {
         }
     }
 
+    // 2b. Activities are extra: offered when complete, skipped when damaged.
+    do {
+        write("seal")
+        let dir = root.appendingPathComponent("seal"), table = dir.appendingPathComponent("motions.json")
+        var all = (try? JSONSerialization.jsonObject(with: Data(contentsOf: table))) as? [String: Any] ?? [:]
+        for (name, extra) in [("eat", ["canvas": 1.5]), ("hill", ["canvas": 2.0, "exit": [80.0, 50.0], "reach": [30.0, 150.0]]),
+                              ("sleep", ["canvas": 9.0]), ("swing", [:])] as [(String, [String: Any])] {
+            try? fm.createDirectory(at: dir.appendingPathComponent(name), withIntermediateDirectories: true)
+            for k in ["01", "02"] where !(name == "swing" && k == "02") {
+                try? png.write(to: dir.appendingPathComponent("\(name)/\(k).png"))
+            }
+            all[name] = (["frames": 2, "fps": 12, "repeats": true] as [String: Any]).merging(extra) { $1 }
+        }
+        try? JSONSerialization.data(withJSONObject: all).write(to: table)
+        let art = PetArtwork(folder: dir)
+        expect(art?.activities == [.eat, .hill], "only complete activities, got \(String(describing: art?.activities))")
+        expect(art?.canvasRect(for: PetPose(animation: .idle)) == CGRect(x: 0, y: 0, width: 200, height: 200), "plain motions fill the canvas")
+        let wide = art?.canvasRect(for: PetPose(animation: .eat)) ?? .zero
+        expect(wide.midX == 100 && wide.width == 300, "wide pictures stay centred on the pet")
+        expect(abs(wide.minY + wide.height * PetSprite.feetBaseline / 200 - PetSprite.feetBaseline) < 0.001, "ground line stays put")
+        expect(art?.opaqueBounds(for: PetPose(animation: .eat)).map { abs($0.width - 300) < 0.1 } == true, "bounds use the wide canvas")
+        expect(art?.motions["hill"]?.reach == [30, 150] && art?.motions["eat"]?.reach == nil, "reach is read when given")
+        try? fm.removeItem(at: dir)
+    }
+
     // 3. Unknown pets, and copies without artwork, still show a pet.
     expect(PetSkin.skin(id: "gone") == PetSkin.all[0], "unknown pet → first pet")
     expect(PetSkin.roster(in: root).map(\.name) == ["Shibby", "Carrot", "Bunny"], "current displayed names follow the renamed folders")

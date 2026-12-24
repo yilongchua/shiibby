@@ -20,6 +20,38 @@ struct BehaviorFSMContext {
     /// thrown-body wall hits keep the pet's whole body on screen instead of
     /// only its feet point. 0 = legacy margins.
     var halfWidth: CGFloat = 0
+    /// REQ-BEH-13: what this pet may start by itself; empty = switched off.
+    var activities: [Activity] = []
+    /// Late evening and night: naps become the most likely activity.
+    var isNight = false
+}
+
+/// REQ-BEH-13: things a pet does with a prop. Raw values are motion names.
+enum Activity: String, CaseIterable {
+    case eat, drink, sleep, swing, hill, tail
+
+    var title: String {
+        switch self {
+        case .eat: return "Eat"
+        case .drink: return "Drink water"
+        case .sleep: return "Take a nap"
+        case .swing: return "Ride the swing"
+        case .hill: return "Run up a hill"
+        case .tail: return "Chase tail"
+        }
+    }
+
+    /// Seconds to keep a repeating movement going.
+    var duration: CGFloat {
+        switch self {
+        case .eat: return 9
+        case .drink: return 7
+        case .sleep: return 60
+        case .swing: return 14
+        case .hill: return 5
+        case .tail: return 5
+        }
+    }
 }
 
 enum OneShotBehavior: Equatable {
@@ -43,6 +75,7 @@ enum Behavior: Equatable {
     case idle
     case walk
     case oneShot(OneShotBehavior)
+    case activity(Activity)
     case dragging
     case airborne
     case settle
@@ -120,6 +153,16 @@ struct BehaviorFSM {
     /// How long each one-shot lasts; picture pets use the length of their artwork.
     var oneShotDuration: (OneShotBehavior) -> CGFloat = { $0.duration }
 
+    /// How long an activity lasts, and how far from its start (right, up) the
+    /// pet is when it ends. Picture pets use their artwork.
+    var activityDuration: (Activity) -> CGFloat = { $0.duration }
+    var activityExit: (Activity) -> CGVector = { _ in .zero }
+    /// Room an activity needs on the left and right of the feet, facing right.
+    var activityReach: (Activity) -> (back: CGFloat, front: CGFloat) = { _ in (0, 0) }
+    static let activityWaitRange: ClosedRange<CGFloat> = 60...180   // s of rest between activities
+    private var activityWait: CGFloat
+    private(set) var lastActivity: Activity?
+
     private var behaviorTime: CGFloat = 0
     private var idleWait: CGFloat = 0
     private var nextWalkIn: CGFloat
@@ -154,6 +197,7 @@ struct BehaviorFSM {
         self.rng = rng
         self.nextWalkIn = Self.rollIdleBeforeWalk(rng)
         self.dockJumpWait = Self.rollDockJumpWait(rng)
+        self.activityWait = Self.rollActivityWait(rng)
     }
 
     // MARK: pure helpers (testable without ticking)
@@ -179,6 +223,19 @@ struct BehaviorFSM {
 
     static func rollIdleBeforeWalk(_ rng: () -> CGFloat) -> CGFloat {
         idleBeforeWalkRange.lowerBound + rng() * (idleBeforeWalkRange.upperBound - idleBeforeWalkRange.lowerBound)
+    }
+
+    static func rollActivityWait(_ rng: () -> CGFloat) -> CGFloat {
+        activityWaitRange.lowerBound + rng() * (activityWaitRange.upperBound - activityWaitRange.lowerBound)
+    }
+
+    /// Any activity except the last one; at night a nap six times in ten.
+    static func pickActivity(from all: [Activity], last: Activity?, isNight: Bool, rng: () -> CGFloat) -> Activity? {
+        let fresh = all.filter { $0 != last }
+        let choices = fresh.isEmpty ? all : fresh
+        guard !choices.isEmpty else { return nil }
+        if isNight, choices.contains(.sleep), rng() < 0.6 { return .sleep }
+        return choices[min(choices.count - 1, Int(rng() * CGFloat(choices.count)))]
     }
 
     static func rollDockJumpWait(_ rng: () -> CGFloat) -> CGFloat {
@@ -213,6 +270,7 @@ struct BehaviorFSM {
             case .review: return "review"
             case .expectant: return "expectant"
             }
+        case .activity(let a): return a.rawValue
         case .dragging: return "dragged"
         case .airborne, .menuBarFall: return "falling"
         case .settle: return "landed"
@@ -231,11 +289,12 @@ struct BehaviorFSM {
     mutating func handlePet() -> Bool {
         guard petReadyIn <= 0 else { return false }
         switch behavior {
-        case .idle, .cornerParked, .walk, .edgeHide:
+        case .idle, .cornerParked, .walk, .edgeHide, .activity:
             break
         default:
             return false
         }
+        if case .activity = behavior { leaveActivity() }
         petReadyIn = BehaviorFSM.petCooldown
         cornerWait = BehaviorFSM.cornerHideAfter
         edgeWait = BehaviorFSM.edgeWaitAfter
@@ -282,7 +341,7 @@ struct BehaviorFSM {
     @discardableResult
     mutating func handleClick() -> Bool {
         switch behavior {
-        case .idle, .cornerParked, .walk, .edgeHide:
+        case .idle, .cornerParked, .walk, .edgeHide, .activity:
             break
         default:
             return false
@@ -296,6 +355,54 @@ struct BehaviorFSM {
         }
         behavior = .oneShot(.wave)
         behaviorTime = 0
+        return true
+    }
+
+    /// REQ-BEH-13: start an activity from rest. Steps in from a screen edge or
+    /// turns round when the prop would not fit. Only on the floor or the Dock.
+    @discardableResult
+    mutating func beginActivity(_ a: Activity, ctx: BehaviorFSMContext) -> Bool {
+        switch behavior {
+        case .idle, .walk, .oneShot, .cornerParked, .activity: break
+        default: return false
+        }
+        guard y <= 0.5 || standingPlatform(ctx)?.mountable == true else { return false }
+        let reach = activityReach(a), b = ctx.screenBounds
+        func fits(right: Bool) -> Bool {
+            x - (right ? reach.back : reach.front) >= b.minX && x + (right ? reach.front : reach.back) <= b.maxX
+        }
+        if !fits(right: facingRight), fits(right: !facingRight) { facingRight.toggle() }
+        if !fits(right: facingRight) {
+            let left = facingRight ? reach.back : reach.front, right = facingRight ? reach.front : reach.back
+            x = max(b.minX + left, min(b.maxX - right, x))
+        }
+        behavior = .activity(a)
+        behaviorTime = 0
+        lastActivity = a
+        arrowWalking = false
+        activityWait = Self.rollActivityWait(rng)
+        return true
+    }
+
+    /// Stop where the pet is drawn: part-way up the hill or on the swing it
+    /// hops down from there instead of jumping back to where it started.
+    /// Returns true when it is now in the air.
+    @discardableResult
+    private mutating func leaveActivity(finished: Bool = false) -> Bool {
+        guard case .activity(let a) = behavior else { return false }
+        idleWait = 0
+        nextWalkIn = Self.rollIdleBeforeWalk(rng)
+        behaviorTime = 0
+        behavior = .idle
+        let out = activityExit(a)
+        guard finished, out.dy > 1 else { return false }
+        let dir: CGFloat = facingRight ? 1 : -1
+        x += out.dx * dir
+        airBody = ThrowPhysics.launch(x: x, y: max(0, y) + out.dy, vx: dir * 45, vy: 90)
+        y = max(0, y) + out.dy
+        airLaunchKind = .dockJump
+        jumpCount = 1
+        behavior = .airborne
         return true
     }
 
@@ -331,7 +438,7 @@ struct BehaviorFSM {
     @discardableResult
     mutating func beginDockJump(direction: CGFloat? = nil, resetsIgnoredTimers: Bool = true) -> Bool {
         switch behavior {
-        case .idle, .walk, .oneShot, .cornerParked, .edgeHide:
+        case .idle, .walk, .oneShot, .activity, .cornerParked, .edgeHide:
             break
         default:
             return false
@@ -379,7 +486,7 @@ struct BehaviorFSM {
     /// timers just like a click or pet.
     mutating func arrowWalk(dir: CGFloat, bounds: CGRect, halfWidth: CGFloat = 0) {
         switch behavior {
-        case .idle, .walk, .oneShot, .cornerParked:
+        case .idle, .walk, .oneShot, .activity, .cornerParked:
             break
         default:
             return
@@ -486,7 +593,7 @@ struct BehaviorFSM {
         // a mountable platform's span (the Dock) hops up onto it. Both are
         // no-ops on the plain floor, so v0 is unchanged.
         switch behavior {
-        case .idle, .walk, .cornerParked, .edgeHide, .oneShot:
+        case .idle, .walk, .cornerParked, .edgeHide, .oneShot, .activity:
             applyPlatformSupport(ctx: ctx)
             applyAutoMount(ctx: ctx)
         default:
@@ -507,6 +614,15 @@ struct BehaviorFSM {
                 // leap passes resetsIgnoredTimers: false so it can never
                 // starve the corner-park / edge-hide ignore chain.
                 let perched = y <= 0.5 || (standingPlatform(ctx)?.mountable ?? false)
+                if perched, !ctx.activities.isEmpty {
+                    activityWait -= d
+                    if activityWait <= 0,
+                       let next = Self.pickActivity(from: ctx.activities, last: lastActivity,
+                                                    isNight: ctx.isNight, rng: rng),
+                       beginActivity(next, ctx: ctx) {
+                        return events
+                    }
+                }
                 if perched {
                     dockJumpWait -= d
                     if dockJumpWait <= 0 {
@@ -582,6 +698,12 @@ struct BehaviorFSM {
                 behaviorTime = 0
                 idleWait = 0
                 nextWalkIn = Self.rollIdleBeforeWalk(rng)
+                events.append(.behaviorEnded)
+            }
+
+        case .activity(let a):
+            if behaviorTime >= activityDuration(a) {
+                leaveActivity(finished: true)
                 events.append(.behaviorEnded)
             }
 

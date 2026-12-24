@@ -11,8 +11,19 @@ final class PetArtwork {
         let repeats: Bool
         /// 1-based first and last frame of the part that repeats while chat thinks.
         let loopFrames: [Int]?
+        /// Size of the picture in 200-pt canvases, for activities whose prop
+        /// needs more room. The ground line and centre stay where they are.
+        let canvas: Double?
+        /// Where the pet ends up, in canvas points from where it started
+        /// (right, up): the top of the hill, the height of the swing.
+        let exit: [Double]?
+        /// The furthest anything is drawn behind and in front of the pet's
+        /// middle over the whole movement, in canvas points.
+        let reach: [Double]?
 
-        enum CodingKeys: String, CodingKey { case frames, fps, repeats, loopFrames = "loop_frames" }
+        enum CodingKeys: String, CodingKey { case frames, fps, repeats, loopFrames = "loop_frames", canvas, exit, reach }
+
+        var canvasScale: CGFloat { CGFloat(canvas ?? 1) }
 
         var seconds: CGFloat { CGFloat(Double(frames) / fps) }
 
@@ -27,7 +38,8 @@ final class PetArtwork {
         }
 
         fileprivate var isValid: Bool {
-            guard frames > 0, fps > 0 else { return false }
+            guard frames > 0, fps > 0, (1...3).contains(canvas ?? 1), exit == nil || exit?.count == 2,
+                  reach == nil || reach?.count == 2 else { return false }
             guard let loop = loopFrames else { return true }
             return loop.count == 2 && loop[0] >= 1 && loop[1] >= loop[0] && loop[1] <= frames
         }
@@ -38,6 +50,9 @@ final class PetArtwork {
 
     private let folder: URL
     let motions: [String: Motion]
+    /// Activities this pet has complete pictures for. Missing or damaged ones
+    /// are left out; they never stop the pet itself from being offered.
+    let activities: [Activity]
     /// Decoded frames are 0.6 MB each, so only recent ones are kept.
     private let cache = NSCache<NSString, CGImage>()
 
@@ -46,20 +61,33 @@ final class PetArtwork {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent("motions.json")),
               let motions = try? JSONDecoder().decode([String: Motion].self, from: data)
         else { return nil }
+        func isComplete(_ name: String) -> Bool {
+            guard let m = motions[name], m.isValid else { return false }
+            return (0..<m.frames).allSatisfy {
+                FileManager.default.fileExists(atPath: Self.url(folder, name, $0).path)
+            }
+        }
+        guard Self.required.allSatisfy({ isComplete($0.rawValue) }) else { return nil }
         self.folder = folder
         self.motions = motions
+        activities = Activity.allCases.filter { isComplete($0.rawValue) }
         cache.totalCostLimit = 40_000_000
-        for name in Self.required {
-            guard let m = motions[name.rawValue], m.isValid,
-                  (0..<m.frames).allSatisfy({
-                      FileManager.default.fileExists(atPath: url(name.rawValue, $0).path)
-                  })
-            else { return nil }
-        }
+    }
+
+    private static func url(_ folder: URL, _ motion: String, _ index: Int) -> URL {
+        folder.appendingPathComponent(motion).appendingPathComponent(String(format: "%02d.png", index + 1))
+    }
+
+    /// Where the whole picture goes, in 200-pt canvas points: wider pictures
+    /// grow around the pet's feet.
+    func canvasRect(for pose: PetPose) -> CGRect {
+        let k = frame(for: pose).flatMap { motions[$0.motion]?.canvasScale } ?? 1
+        let w = PetSprite.canvasSize.width, h = PetSprite.canvasSize.height
+        return CGRect(x: w / 2 * (1 - k), y: PetSprite.feetBaseline * (1 - k), width: w * k, height: h * k)
     }
 
     private func url(_ motion: String, _ index: Int) -> URL {
-        folder.appendingPathComponent(motion).appendingPathComponent(String(format: "%02d.png", index + 1))
+        Self.url(folder, motion, index)
     }
 
     /// Movement and 0-based frame for a pose. Landing and rising have no
@@ -129,8 +157,9 @@ final class PetArtwork {
             }
         }
         guard maxX >= 0 else { return nil }
-        let k = PetSprite.canvasSize.width / CGFloat(n)
-        let rect = CGRect(x: CGFloat(minX) * k, y: CGFloat(n - 1 - maxY) * k,
+        let canvas = canvasRect(for: pose)
+        let k = canvas.width / CGFloat(n)
+        let rect = CGRect(x: canvas.minX + CGFloat(minX) * k, y: canvas.minY + CGFloat(n - 1 - maxY) * k,
                           width: CGFloat(maxX - minX + 1) * k, height: CGFloat(maxY - minY + 1) * k)
         // Keep only small CGRect values; never retain decoded CGImage frames.
         if boundsCache.count >= 512 { boundsCache.removeAll() }

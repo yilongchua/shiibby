@@ -78,6 +78,10 @@ struct PetSkin: Equatable {
 enum PetAnimationName: String {
     case idle, walk, run, cute, wave, jump, review, expectant
     case dragged, falling, landed, rising, hidden
+    // Activities (REQ-BEH-13): optional artwork, drawn together with its prop.
+    case eat, drink, sleep, swing, hill, tail
+
+    var isActivity: Bool { Activity(rawValue: rawValue) != nil }
 }
 
 /// Everything the view needs to draw one frame. Produced by PetController
@@ -168,6 +172,7 @@ enum PetSprite {
         let sx = total * (1 + 0.25 * sq), sy = total * (1 - 0.32 * sq)
         let flip: CGFloat = pose.facingRight ? 1 : -1
         let ax = rect.midX, ay = rect.minY + feetBaseline + pose.jumpArc
+        // Bounds below are measured in 200-pt canvas points, also for wide artwork.
         let x0 = ax + (canvas.minX - centerX) * sx * flip
         let x1 = ax + (canvas.maxX - centerX) * sx * flip
         let y0 = ay + (canvas.minY - feetBaseline) * sy
@@ -203,8 +208,8 @@ enum PetSprite {
         if let artwork = pose.skin.artwork {
             if let image = artwork.image(for: pose) {
                 ctx.cgContext.interpolationQuality = .high
-                ctx.cgContext.draw(image, in: CGRect(x: -canvasSize.width / 2, y: -feetBaseline,
-                                                     width: canvasSize.width, height: canvasSize.height))
+                ctx.cgContext.draw(image, in: artwork.canvasRect(for: pose)
+                    .offsetBy(dx: -canvasSize.width / 2, dy: -feetBaseline))
             }
             ctx.restoreGraphicsState()
             return
@@ -285,7 +290,7 @@ enum PetSprite {
         case .rising:
             p.legMode = .tucked
             p.earPerk = 0.5
-        case .hidden:
+        case .hidden, .eat, .drink, .sleep, .swing, .hill, .tail:   // activities are picture-only
             break
         }
         return p

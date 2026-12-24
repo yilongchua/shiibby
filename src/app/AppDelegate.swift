@@ -127,6 +127,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // REQ-BEH-07: manual meeting, from the pet's right-click menu.
         petMenu.isManualMeeting = { [weak self] in self?.meetingState.isManual ?? false }
         petMenu.onSetManualMeeting = { [weak self] on in self?.meetingState.setManual(on) }
+        petMenu.activities = { [weak self] in self?.petController.availableActivities ?? [] }
+        petMenu.onActivity = { [weak self] in self?.petController.startActivity($0) }
         petController.contextMenuProvider = { [weak self] in self?.petMenu.makeMenu() }
         statusBar.isManualMeetingProvider = { [weak self] in self?.meetingState.isManual ?? false }
         statusBar.onEndManualMeeting = { [weak self] in self?.meetingState.setManual(false) }
