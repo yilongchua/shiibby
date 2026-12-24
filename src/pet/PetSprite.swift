@@ -1,8 +1,8 @@
 import AppKit
 
-/// Skin definitions (REQ-PET-03): skins are data. v0 ships two procedural
-/// skins; a PNG atlas at Resources/sprites/<id>.png can be blitted instead
-/// later (asset hook kept, not required).
+/// Skin definitions (REQ-PET-03): pets are picture frames in
+/// Resources/sprites/<id>/ (see PetArtwork). `shiibby` is drawn in code and only
+/// stands in when a copy of the app has no artwork at all.
 struct PetSkin: Equatable {
     let id: String
     let name: String
@@ -12,9 +12,11 @@ struct PetSkin: Equatable {
     let earInner: NSColor
     let nose: NSColor
     let blush: NSColor
+    /// Picture frames; nil for pets drawn in code.
+    var artwork: PetArtwork?
 
     static let shiibby = PetSkin(
-        id: "shiibby", name: "Shiibby (tan)",
+        id: "shiibby", name: "Shiibby",
         fur: NSColor(srgbRed: 0.85, green: 0.66, blue: 0.42, alpha: 1),
         furDark: NSColor(srgbRed: 0.66, green: 0.47, blue: 0.27, alpha: 1),
         belly: NSColor(srgbRed: 0.95, green: 0.88, blue: 0.76, alpha: 1),
@@ -22,19 +24,41 @@ struct PetSkin: Equatable {
         nose: NSColor(srgbRed: 0.25, green: 0.18, blue: 0.14, alpha: 1),
         blush: NSColor(srgbRed: 0.95, green: 0.55, blue: 0.50, alpha: 0.55))
 
-    static let midnight = PetSkin(
-        id: "midnight", name: "Midnight (charcoal)",
-        fur: NSColor(srgbRed: 0.32, green: 0.34, blue: 0.40, alpha: 1),
-        furDark: NSColor(srgbRed: 0.20, green: 0.21, blue: 0.26, alpha: 1),
-        belly: NSColor(srgbRed: 0.62, green: 0.64, blue: 0.70, alpha: 1),
-        earInner: NSColor(srgbRed: 0.45, green: 0.40, blue: 0.48, alpha: 1),
-        nose: NSColor(srgbRed: 0.10, green: 0.10, blue: 0.12, alpha: 1),
-        blush: NSColor(srgbRed: 0.85, green: 0.45, blue: 0.55, alpha: 0.45))
+    static let all = roster(in: Bundle.main.resourceURL?.appendingPathComponent("sprites"))
 
-    static var all: [PetSkin] { [.shiibby, .midnight] }
+    /// Never empty, so there is always a pet to show.
+    static func roster(in folder: URL?) -> [PetSkin] {
+        let pets = illustrated(in: folder)
+        return pets.isEmpty ? [.shiibby] : pets
+    }
 
+    /// Pets removed from the choices; anyone who had one gets the first pet.
+    static let retiredIds: Set<String> = ["shiibby", "midnight"]
+
+    private static let illustratedNames = [
+        ("shiba", "Shibby"), ("bernese", "Bernese"), ("border-collie", "Border Collie"),
+        ("rabbit-plush", "Cocoa"), ("rabbit-simple", "Pebble"), ("capybara", "Capybara"),
+        ("penguin", "Penguin"), ("seal", "Seal"), ("sleepy-giant", "Snoozy"),
+        ("rabbit-plush-2", "Cocoa 2"), ("rabbit-simple-2", "Pebble 2"), ("capybara-2", "Capybara 2"),
+        ("penguin-2", "Penguin 2"), ("seal-2", "Seal 2"), ("sleepy-giant-2", "Snoozy 2"),
+        ("rabbit-plush-3", "Cocoa 3"), ("rabbit-simple-3", "Pebble 3"), ("capybara-3", "Capybara 3"),
+        ("penguin-3", "Penguin 3"), ("seal-3", "Seal 3"),
+    ]
+
+    /// The picture pets whose artwork is complete in `folder`.
+    static func illustrated(in folder: URL?) -> [PetSkin] {
+        guard let folder else { return [] }
+        return illustratedNames.compactMap { id, name in
+            guard let artwork = PetArtwork(folder: folder.appendingPathComponent(id)) else { return nil }
+            let base = PetSkin.shiibby
+            return PetSkin(id: id, name: name, fur: base.fur, furDark: base.furDark, belly: base.belly,
+                           earInner: base.earInner, nose: base.nose, blush: base.blush, artwork: artwork)
+        }
+    }
+
+    /// Falls back to the first pet when the saved one is not in this copy of the app.
     static func skin(id: String) -> PetSkin {
-        all.first { $0.id == id } ?? .shiibby
+        all.first { $0.id == id } ?? all[0]
     }
 
     static func == (lhs: PetSkin, rhs: PetSkin) -> Bool { lhs.id == rhs.id }
@@ -59,6 +83,8 @@ struct PetPose: Equatable {
     var skin: PetSkin = .shiibby
     /// User size setting (settings.behavior.petScale).
     var sizeScale: CGFloat = 1
+    /// Chat is thinking: repeat the excited part until it stops.
+    var thinking = false
 
     static func == (lhs: PetPose, rhs: PetPose) -> Bool {
         lhs.animation == rhs.animation
@@ -68,6 +94,7 @@ struct PetPose: Equatable {
             && abs(lhs.scale - rhs.scale) < 0.01
             && abs(lhs.alpha - rhs.alpha) < 0.01
             && lhs.skin == rhs.skin
+            && lhs.thinking == rhs.thinking
             && abs(lhs.sizeScale - rhs.sizeScale) < 0.01
     }
 }
@@ -135,6 +162,15 @@ enum PetSprite {
 
         // Canvas coords → anchored coords (dog center-x and feet baseline land
         // exactly on the anchor point).
+        if let artwork = pose.skin.artwork {
+            if let image = artwork.image(for: pose) {
+                ctx.cgContext.interpolationQuality = .high
+                ctx.cgContext.draw(image, in: CGRect(x: -canvasSize.width / 2, y: -feetBaseline,
+                                                     width: canvasSize.width, height: canvasSize.height))
+            }
+            ctx.restoreGraphicsState()
+            return
+        }
         ctx.cgContext.translateBy(x: -dogCenterX, y: -feetBaseline)
 
         drawDog(p: p, t: pose.timeInAnimation, skin: pose.skin)
@@ -400,6 +436,7 @@ private extension PetPose {
     /// Jump arc: self-contained bounce for the one-shot jump animation.
     var jumpArc: CGFloat {
         guard animation == .jump else { return 0 }
+        if let artwork = skin.artwork { return artwork.jumpArc(at: timeInAnimation) }
         let prog = min(1, max(0, timeInAnimation / 1.0))
         return sin(.pi * prog) * 34
     }

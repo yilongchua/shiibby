@@ -21,6 +21,9 @@ struct SettingsRootView: View {
     @State private var meetingProtection = MeetingProtection.off
     @State private var notices: [StoreNotice] = []
     @State private var saveError: String?
+    /// Changes the pet at once and saves only that; returns a message if it could not.
+    var onPickPet: (String) -> String? = { _ in nil }
+    @State private var petError: String?
     var permissions: PermissionAccess = SystemPermissions()
     /// The tab to open on.
     @State var tab: Tab = .behavior
@@ -28,13 +31,15 @@ struct SettingsRootView: View {
     @State private var grantedAtOpen: Set<Permission> = []
     private let refresh = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
-    enum Tab: String, CaseIterable { case behavior = "Behavior", schedule = "Schedule", chat = "Chat", setup = "Setup", about = "About" }
+    enum Tab: String, CaseIterable { case pet = "Pet", behavior = "Behavior", schedule = "Schedule", chat = "Chat", setup = "Setup", about = "About" }
 
     var body: some View {
         VStack(spacing: 8) {
             ForEach(notices.indices, id: \.self) { noticeRow(notices[$0]) }
             TabView(selection: $tab) {
-                behaviorTab.tabItem { Label("Behavior", systemImage: "pawprint.fill") }.tag(Tab.behavior)
+                PetTab(selectedId: settings.behavior.skinId, isReadOnly: isReadOnly, error: petError, onPick: pickPet)
+                    .tabItem { Label("Pet", systemImage: "pawprint.fill") }.tag(Tab.pet)
+                behaviorTab.tabItem { Label("Behavior", systemImage: "figure.walk") }.tag(Tab.behavior)
                 scheduleTab.tabItem { Label("Schedule", systemImage: "calendar") }.tag(Tab.schedule)
                 chatTab.tabItem { Label("Chat", systemImage: "bubble.left") }.tag(Tab.chat)
                 setupTab.tabItem { Label("Setup", systemImage: "checklist") }.tag(Tab.setup)
@@ -86,15 +91,15 @@ struct SettingsRootView: View {
         }
     }
 
+    private func pickPet(_ id: String) {
+        petError = onPickPet(id)
+        if !isReadOnly { settings.behavior.skinId = id }   // so a later Save keeps it
+    }
+
     // MARK: Behavior
 
     private var behaviorTab: some View {
         Form {
-            Picker("Skin", selection: $settings.behavior.skinId) {
-                ForEach(PetSkin.all, id: \.id) { skin in
-                    Text(skin.name).tag(skin.id)
-                }
-            }
             Slider(value: $settings.behavior.petScale, in: 0.6...1.8) {
                 Text("Size")
             }

@@ -24,6 +24,22 @@ printf 'APPL????'      > "$APP/Contents/PkgInfo"
 if [ -d assets/sprites ]; then
   cp -R assets/sprites "$APP/Contents/Resources/sprites"
 fi
+# Illustrated pets: local artwork, not in git (licence, see docs/character-assets.md).
+if [ -d artwork-h3 ] && [ "${LOCAL_ARTWORK:-1}" = 1 ]; then
+  pets=()
+  for pet in artwork-h3/*/motions.json; do
+    [ -e "$pet" ] || continue
+    from=$(dirname "$pet"); to="$APP/Contents/Resources/sprites/$(basename "$from")"
+    mkdir -p "$to"
+    rsync -a --exclude source --exclude '*.mp4' "$from/" "$to/"
+    pets+=("$to")
+  done
+  # Smaller pictures when Pillow is installed; without it the app is only larger.
+  if [ ${#pets[@]} -gt 0 ] && python3 -c 'import PIL' 2>/dev/null; then
+    echo "→ shrink pet pictures…"
+    for to in "${pets[@]}"; do python3 scripts/shrink-artwork.py "$to"; done
+  fi
+fi
 
 echo "→ codesign…"
 if security find-certificate -c "shiibby-local" >/dev/null 2>&1; then

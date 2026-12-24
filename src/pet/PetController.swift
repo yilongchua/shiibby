@@ -100,7 +100,19 @@ final class PetController {
             fullscreenRatio: CGFloat(s.behavior.fullscreenRatio),
             typingWindow: s.behavior.typingGuardSeconds,
             mediaBundleIds: s.behavior.mediaAppBundleIds)
-        view.pose.skin = PetSkin.skin(id: s.behavior.skinId)
+        let skin = PetSkin.skin(id: s.behavior.skinId)
+        view.pose.skin = skin
+        fsm.oneShotDuration = { shot in
+            let name: PetAnimationName
+            switch shot {
+            case .cute: name = .cute
+            case .wave: name = .wave
+            case .jump: name = .jump
+            case .review: name = .review
+            case .expectant: name = .expectant
+            }
+            return skin.artwork?.motions[name.rawValue]?.seconds ?? shot.duration
+        }
         view.pose.sizeScale = CGFloat(s.behavior.petScale)
     }
 
@@ -305,6 +317,11 @@ final class PetController {
             anim = PetAnimationName(rawValue: fsm.animationHint) ?? .idle
         }
 
+        // Leaps already in the air: picture pets show the airborne frame, since
+        // their jump movement starts with a crouch on the ground.
+        let skin = PetSkin.skin(id: settings.behavior.skinId)
+        if skin.artwork != nil, anim == .jump, b != .oneShot(.jump) { anim = .rising }
+
         // Chat thinking pose (wireframes §10): only over rest-like states —
         // menu-bar choreography, drag and physics always keep their animation.
         if chatThinking {
@@ -328,8 +345,9 @@ final class PetController {
             squash: squash,
             scale: scale,
             alpha: alpha,
-            skin: PetSkin.skin(id: settings.behavior.skinId),
-            sizeScale: CGFloat(settings.behavior.petScale))
+            skin: skin,
+            sizeScale: CGFloat(settings.behavior.petScale),
+            thinking: chatThinking)
         view.pose = pose
 
         // Position the panel from the feet: the dog's feet sit at
@@ -356,7 +374,10 @@ final class PetController {
 
     private func positionPanel(feetGlobalX: CGFloat, feetGlobalY: CGFloat,
                                scale: CGFloat = 1, alpha: CGFloat = 1) {
-        let size = PetSprite.canvasSize
+        // Larger sizes get a larger panel, so ears and tails are not cut off.
+        let grow = max(1, CGFloat(settings.behavior.petScale))
+        let size = NSSize(width: PetSprite.canvasSize.width * grow, height: PetSprite.canvasSize.height * grow)
+        if panel.frame.size != size { panel.setContentSize(size) }
         let origin = NSPoint(x: feetGlobalX - size.width / 2, y: feetGlobalY - feetOffset)
         if panel.frame.origin != origin || abs(panel.alphaValue - alpha) > 0.01 {
             panel.setFrameOrigin(origin)
@@ -403,7 +424,7 @@ final class PetController {
             // Panel origin (global) → FSM screen-local feet position, absolute
             // above the TRUE screen bottom (REQ-BEH-08 revised): feet global Y
             // = origin.y + feetBaseline; local = global - screen.minY.
-            let localX = windowOrigin.x + PetSprite.canvasSize.width / 2 - self.screen.frame.minX
+            let localX = windowOrigin.x + self.panel.frame.width / 2 - self.screen.frame.minX
             let localY = windowOrigin.y + PetSprite.feetBaseline
                 - self.screen.frame.minY
             self.fsm.setDraggedPosition(x: localX, y: max(0, localY))

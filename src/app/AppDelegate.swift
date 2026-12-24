@@ -441,6 +441,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - settings window
 
+    /// Settings ▸ Pet: applies and saves only the pet, so unsaved edits on the
+    /// other tabs stay unsaved.
+    private func pickPet(_ id: String) -> String? {
+        guard let store = ruleStore else { return nil }
+        var updated = store.settings
+        updated.behavior.skinId = id
+        var problem: String?
+        do { try store.replace(updated) } catch {
+            if store.isReadOnly { return error.localizedDescription }
+            problem = "Changed, but not saved to disk: \(error.localizedDescription)"
+        }
+        settings = updated
+        petController.applySettings(updated)
+        return problem
+    }
+
     func openSettings(tab: SettingsRootView.Tab = .behavior) {
         // A closed window is rebuilt so it never reopens with stale values
         // (e.g. the schedule was paused from the menu bar meanwhile).
@@ -505,6 +521,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             noticesProvider: { [weak self] in self?.currentNotices() ?? [] },
             isReadOnly: ruleStore.isReadOnly,
             meetingProtectionProvider: { [weak self] in self?.meetingDetector.protection ?? .off },
+            onPickPet: { [weak self] id in self?.pickPet(id) },
             tab: tab
         ))
         win.contentView = host

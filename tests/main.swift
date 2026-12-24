@@ -24,6 +24,7 @@ allOk = report("MeetingState", runMeetingStateTests()) && allOk
 allOk = report("WellnessNudger", runWellnessNudgerTests()) && allOk
 allOk = report("Settings persistence", runSettingsTests()) && allOk
 allOk = report("Settings recovery (never lose settings)", runSettingsRecoveryTests()) && allOk
+allOk = report("Pet artwork + Pet tab", runPetArtworkTests()) && allOk
 allOk = report("Permissions + Setup tab", runPermissionsTests()) && allOk
 allOk = report("ScheduleEngine + ChromeProfiles + UndoBar", runScheduleEngineTests()) && allOk
 allOk = report("SafetyRails", runSafetyRailsTests()) && allOk

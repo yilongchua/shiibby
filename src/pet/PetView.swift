@@ -1,6 +1,6 @@
 import AppKit
 
-/// The pet's view: draws the current PetPose procedurally (PetSprite) and
+/// The pet's view: draws the current PetPose (PetSprite) and
 /// forwards mouse/key events to the InteractionHandler (AppKit delivers
 /// mouse events to views, not to tracking-area owners).
 final class PetView: NSView {
@@ -23,7 +23,8 @@ final class PetView: NSView {
     // through to whatever is behind (wireframes §1: overlay, never in the way).
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: nil)   // window-base → view coords
-        let dogRect = NSRect(x: bounds.midX - 62, y: 4, width: 124, height: 130)
+        let s = pose.sizeScale
+        let dogRect = NSRect(x: bounds.midX - 62 * s, y: 4, width: 124 * s, height: 20 + 110 * s)
         return dogRect.contains(local) ? self : nil
     }
 

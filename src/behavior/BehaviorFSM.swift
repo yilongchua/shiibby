@@ -113,6 +113,9 @@ struct BehaviorFSM {
     /// 0...1 shrink for the menu-bar rise (scale = 1 - 0.8 * riseProgress).
     private(set) var riseProgress: CGFloat = 0
 
+    /// How long each one-shot lasts; picture pets use the length of their artwork.
+    var oneShotDuration: (OneShotBehavior) -> CGFloat = { $0.duration }
+
     private var behaviorTime: CGFloat = 0
     private var idleWait: CGFloat = 0
     private var nextWalkIn: CGFloat
@@ -564,7 +567,7 @@ struct BehaviorFSM {
             }
 
         case .oneShot(let o):
-            if behaviorTime >= o.duration {
+            if behaviorTime >= oneShotDuration(o) {
                 behavior = BehaviorFSM.restRoll(rng())
                 behaviorTime = 0
                 idleWait = 0
