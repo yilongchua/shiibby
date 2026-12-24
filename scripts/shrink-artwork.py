@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """shrink-artwork.py <folder>: rewrites every PNG under the folder with a 256-colour palette (about a fifth of the size).
 
-Run by build.sh on the copy inside the app only; the full-quality frames in artwork-h3/ are never touched."""
+Run by build.sh on the copy inside the app only; the full-quality frames in asset/ are never touched."""
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor

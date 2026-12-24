@@ -43,5 +43,5 @@
   ],
   "how_the_frames_were_picked": "Sit clip frames 16,20,24,27,30,33,36,40,46,50,54,58,62; wave clip frames 5-62 step 3 (two waves); sit frames again in reverse (numbered from 0)",
   "result": "46 frames at 12 fps, 400x400, ground line y=352",
-  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+  "output": "Stored in asset/"
 }

@@ -110,11 +110,11 @@ shiibby/
 │   ├── sprites/                   ← optional bundled defaults (may be empty)
 │   └── Info.plist                 ← bundle plist template (LSUIElement = 1)
 │
-├── artwork-h3/                    ← local-only licensed artwork; ignored by git
+├── asset/                    ← pet artwork and generation tools (committed)
 │   ├── shibby/ bernese/ border-collie/ carrot/ bunny/ capybara/ penguin-3/ seal/
 │   └── tools/                     ← local artwork preparation tools
 │
-├── dist/                          ← generated disk images, ignored by git
+├── dist/                          ← generated disk images (committed in this snapshot)
 ├── scripts/
 │   ├── build.sh                   ← swiftc → .app; copies local runtime artwork when present
 │   ├── run.sh                     ← build + pkill old + launch
@@ -180,7 +180,7 @@ shiibby.app/
 ```
 
 `scripts/build.sh` compiles the Swift sources, assembles `build/shiibby.app`,
-copies the app icon, and copies each local `artwork-h3/<pet-id>/` runtime tree
+copies the app icon, and copies each local `asset/<pet-id>/` runtime tree
 into `Contents/Resources/sprites/<pet-id>` when local art is present. It excludes
 `source/` and `*.mp4`, and shrinks PNGs when Pillow is installed. `LOCAL_ARTWORK=0`
 omits local art. Signing uses the stable `shiibby-local` identity when available,

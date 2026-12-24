@@ -29,5 +29,5 @@
   ],
   "how_the_frames_were_picked": "Source frames 28-48 step 2: one full cycle of 22 source frames (numbered from 0)",
   "result": "11 frames at 12 fps, 400x400, ground line y=352",
-  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+  "output": "Stored in asset/"
 }

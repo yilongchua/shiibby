@@ -147,5 +147,5 @@
   },
   "result": "28 frames at 12 fps, 400x400, ground line y=352",
   "frames_that_repeat": null,
-  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+  "output": "Stored in asset/"
 }

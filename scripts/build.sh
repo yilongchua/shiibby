@@ -28,10 +28,10 @@ fi
 if [ -d assets/sprites ]; then
   cp -R assets/sprites "$APP/Contents/Resources/sprites"
 fi
-# Illustrated pets: local artwork, not in git (licence, see docs/character-assets.md).
-if [ -d artwork-h3 ] && [ "${LOCAL_ARTWORK:-1}" = 1 ]; then
+# Illustrated pets: bundled artwork in asset/ (see docs/character-assets.md).
+if [ -d asset ] && [ "${LOCAL_ARTWORK:-1}" = 1 ]; then
   pets=()
-  for pet in artwork-h3/*/motions.json; do
+  for pet in asset/*/motions.json; do
     [ -e "$pet" ] || continue
     from=$(dirname "$pet"); to="$APP/Contents/Resources/sprites/$(basename "$from")"
     mkdir -p "$to"

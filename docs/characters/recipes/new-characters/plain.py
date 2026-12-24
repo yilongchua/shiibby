@@ -2,7 +2,7 @@
 import os,sys,shutil
 from collections import deque
 from PIL import Image,ImageFilter
-R='./artwork-h3/'+sys.argv[1]+'/'; K='plain-orig/'+sys.argv[1]+'/'
+R='./asset/'+sys.argv[1]+'/'; K='plain-orig/'+sys.argv[1]+'/'
 def holes(im):
     W,H=im.size; p=im.load()
     cream=[[p[x,y][3]>200 and p[x,y][0]>215 and p[x,y][1]>188 and p[x,y][2]>150 and p[x,y][0]-p[x,y][1]<48 for x in range(W)] for y in range(H)]

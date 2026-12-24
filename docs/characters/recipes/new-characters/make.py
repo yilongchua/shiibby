@@ -1,9 +1,9 @@
-# make.py <key> <pet id> : reads <key>.pick.json, writes artwork-h3/<pet id>/ frames, motions.json, sheet, preview
+# make.py <key> <pet id> : reads <key>.pick.json, writes asset/<pet id>/ frames, motions.json, sheet, preview
 import sys,os,json,shutil,subprocess
 from PIL import Image,ImageChops,ImageStat,ImageDraw,ImageFont
 from concurrent.futures import ProcessPoolExecutor
 from chars import CH,split
-V='./work/'; dog=sys.argv[1]; O=f'./artwork-h3/{sys.argv[2]}/'; X=V+'fx/'; H=CH[split(dog)[0]][5]
+V='./work/'; dog=sys.argv[1]; O=f'./asset/{sys.argv[2]}/'; X=V+'fx/'; H=CH[split(dog)[0]][5]
 P=json.load(open(V+dog+'.pick.json')); BLUE=CH[split(dog)[0]][4]=='blue'
 def cut(p):
     im=Image.open(p).convert('RGB'); bg=tuple(round(x) for x in ImageStat.Stat(im.crop((0,0,40,40))).mean); r,g,b=im.split()

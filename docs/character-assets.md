@@ -13,12 +13,12 @@ Current app roster and local folder names (checked 2026-12-24):
 | Penguin 3 | `penguin-3` |
 | Seal | `seal` |
 
-The app loads these IDs from `artwork-h3/<id>/motions.json` and the numbered
+The app loads these IDs from `asset/<id>/motions.json` and the numbered
 motion folders. Saved IDs from older builds are migrated: `shiba` → `shibby`,
 `rabbit-plush-2` → `carrot`, `rabbit-simple-2` → `bunny`. Full-resolution artwork
-remains local and is excluded from git because MiniMax H3 distribution is
-restricted; `scripts/build.sh` includes it only in a local build. The obsolete
-`artwork-h3/removed/` archive and stale root previews (`all-20-pets.png`,
+is stored in `asset/` and included in this repository snapshot. `scripts/build.sh`
+includes it in local builds unless `LOCAL_ARTWORK=0`. The obsolete
+`asset/removed/` archive and stale root previews (`all-20-pets.png`,
 `all-six-movements.png`, `all-three.mp4`, `pet-tab-cocoa.png`) were moved to
 Finder Trash. Per-pet `source/` and `preview.mp4` files remain as provenance,
 not runtime resources.
@@ -80,7 +80,7 @@ and in front of the pet's middle, so the whole movement stays on screen.
 How they are made: a pose picture per scene (Qwen-Image-Edit-2511), then a 5-second
 MiniMax H3 clip with that pose as first and last frame. The hill uses two pictures,
 at the foot and on the top. The background is flat pink (236, 120, 214), since green
-would remove the hill. The scripts are in `artwork-h3/tools/activities/` (local only).
+would remove the hill. The scripts are in `asset/tools/activities/` (local only).
 
 ## Style sheet: the same for every picture
 
@@ -282,8 +282,7 @@ Both have since been used for the first three characters.
   through the server's job queue, at about 60 seconds per 5-second clip. All ten
   movements are animated for the Shiba, Bernese and Border Collie (2026-12-24); landed
   and rising stay single pictures. See [the recipes](characters/recipes/README.md).
-  The app is for internal use in Singapore only. Keep the H3 clips and frames
-  (`artwork-h3/`) out of this public repository. Wan 2.2 (Apache 2.0) remains the fallback.
+  The H3 clips and frames are stored in `asset/`. Wan 2.2 (Apache 2.0) remains the fallback.
 
 ## Risks to settle in the pilot
 
