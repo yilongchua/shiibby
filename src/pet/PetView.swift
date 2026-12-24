@@ -6,7 +6,7 @@ import AppKit
 final class PetView: NSView {
     var pose = PetPose() {
         didSet {
-            if pose != oldValue { needsDisplay = true }
+            if !pose.looksSame(as: oldValue) { needsDisplay = true }
         }
     }
 

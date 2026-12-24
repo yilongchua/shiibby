@@ -83,6 +83,16 @@ func runPetArtworkTests() -> [String] {
         expect(abs(wide.minY + wide.height * PetSprite.feetBaseline / 200 - PetSprite.feetBaseline) < 0.001, "ground line stays put")
         expect(art?.opaqueBounds(for: PetPose(animation: .eat)).map { abs($0.width - 300) < 0.1 } == true, "bounds use the wide canvas")
         expect(art?.motions["hill"]?.reach == [30, 150] && art?.motions["eat"]?.reach == nil, "reach is read when given")
+        if let art {
+            var skin = PetSkin.shiibby; skin.artwork = art
+            func eat(_ t: CGFloat, right: Bool = true) -> PetPose {
+                PetPose(animation: .eat, timeInAnimation: t, facingRight: right, skin: skin)
+            }
+            expect(eat(0.01).looksSame(as: eat(0.06)), "no redraw while the same frame shows")
+            expect(!eat(0.01).looksSame(as: eat(0.09)), "redraw when the frame changes")
+            expect(!eat(0.01).looksSame(as: eat(0.01, right: false)), "redraw when it turns round")
+            expect(!eat(0.01).looksSame(as: PetPose(animation: .hill, timeInAnimation: 0.01, skin: skin)), "redraw for another movement")
+        } else { expect(false, "seal artwork loads") }
         try? fm.removeItem(at: dir)
     }
 

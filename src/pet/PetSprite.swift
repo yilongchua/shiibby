@@ -112,6 +112,19 @@ struct PetPose: Equatable {
             && lhs.thinking == rhs.thinking
             && abs(lhs.sizeScale - rhs.sizeScale) < 0.01
     }
+
+    /// True when drawing `other` would give the same picture. The app ticks at
+    /// 60 fps but artwork changes 12-24 times a second, and a redraw can cost a
+    /// picture decode, so the ticks in between are skipped.
+    func looksSame(as other: PetPose) -> Bool {
+        guard let artwork = skin.artwork, skin == other.skin else { return self == other }
+        guard animation == other.animation, jumpArc == other.jumpArc else { return false }
+        let a = artwork.frame(for: self), b = artwork.frame(for: other)
+        var sameTime = other
+        sameTime.timeInAnimation = timeInAnimation
+        sameTime.thinking = thinking         // only matters through the frame it picks
+        return a?.motion == b?.motion && a?.index == b?.index && self == sameTime
+    }
 }
 
 /// Procedural dog renderer — one source of truth for how shiibby looks.

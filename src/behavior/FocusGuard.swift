@@ -78,9 +78,17 @@ final class FocusGuard {
         return false
     }
 
+    /// Cached like the fullscreen check: asking for the front app's id is a
+    /// round trip to another process.
+    private var frontAppCache: (time: CFTimeInterval, id: String?)?
+
     func isMediaFrontmost() -> Bool {
-        guard mediaEnabled else { return false }
-        guard let bid = NSWorkspace.shared.frontmostApplication?.bundleIdentifier else { return false }
+        guard mediaEnabled, !mediaBundleIds.isEmpty else { return false }
+        let now = CACurrentMediaTime()
+        if frontAppCache.map({ now - $0.time >= cacheTTL }) ?? true {
+            frontAppCache = (now, NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+        }
+        guard let bid = frontAppCache?.id else { return false }
         return mediaBundleIds.contains(bid)
     }
 

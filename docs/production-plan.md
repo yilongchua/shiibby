@@ -62,7 +62,7 @@ reproduced at runtime.
 
 | # | Finding | Evidence |
 |---|---|---|
-| F14 | The app used about 7% of a CPU core over 20 seconds and averaged 13% over its first 10 minutes. The 60 fps loop keeps running even while the pet is hidden. | Tested |
+| F14 | The app used about 7% of a CPU core over 20 seconds and averaged 13% over its first 10 minutes. The 60 fps loop keeps running even while the pet is hidden. Partly fixed 2026-12-24: the pet redraws only when its picture changes (idle 7.9% → 5.2%, eating 5.4% → 2.7%, one run each). | Tested |
 | F15 | Signed with a local certificate, without hardened runtime or notarization. Downloaded copies will be blocked by Gatekeeper. | Tested |
 | F16 | Apple Silicon only. The source type-checks for Intel without errors, so a universal build looks feasible. | Tested |
 | F17 | No CI, updater, app icon, crash reporting, changelog or license file. The bundle ID is the placeholder `local.shiibby`. | Code |
