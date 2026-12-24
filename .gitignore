@@ -1,7 +1,10 @@
 # build artifacts
 build/
+dist/
 # macOS cruft
 .DS_Store
 # test scratch
 *.png
 /tmp/
+# Local animated artwork (MiniMax H3 terms; see docs/character-assets.md)
+artwork-h3/

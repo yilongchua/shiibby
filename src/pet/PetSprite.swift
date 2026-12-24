@@ -40,10 +40,20 @@ struct PetSkin: Equatable {
     ]
 
     private static let illustratedNames = [
-        ("shiba", "Shibby"), ("bernese", "Bernese"), ("border-collie", "Border Collie"),
-        ("rabbit-plush-2", "Carrot"), ("rabbit-simple-2", "Bunny"),
+        ("shibby", "Shibby"), ("bernese", "Bernese"), ("border-collie", "Border Collie"),
+        ("carrot", "Carrot"), ("bunny", "Bunny"),
         ("capybara", "Capybara"), ("penguin-3", "Penguin 3"), ("seal", "Seal"),
     ]
+
+    /// Folder/app IDs now use the names shown in Settings ▸ Pet. Keep these
+    /// aliases so settings.json from earlier builds still selects the same pet.
+    private static let legacyIDs: [String: String] = [
+        "shiba": "shibby",
+        "rabbit-plush-2": "carrot",
+        "rabbit-simple-2": "bunny",
+    ]
+
+    static func canonicalID(_ id: String) -> String { legacyIDs[id] ?? id }
 
     /// The picture pets whose artwork is complete in `folder`.
     static func illustrated(in folder: URL?) -> [PetSkin] {
@@ -58,7 +68,8 @@ struct PetSkin: Equatable {
 
     /// Falls back to the first pet when the saved one is not in this copy of the app.
     static func skin(id: String) -> PetSkin {
-        all.first { $0.id == id } ?? all[0]
+        let canonical = canonicalID(id)
+        return all.first { $0.id == canonical } ?? all[0]
     }
 
     static func == (lhs: PetSkin, rhs: PetSkin) -> Bool { lhs.id == rhs.id }
@@ -145,8 +156,7 @@ enum PetSprite {
         var canvas: CGRect                       // canvas points, y up
         var centerX = canvasSize.width / 2
         if let artwork = pose.skin.artwork {
-            guard let image = artwork.image(for: pose),
-                  let r = artwork.opaqueBounds(of: image) else { return nil }
+            guard let r = artwork.opaqueBounds(for: pose) else { return nil }
             canvas = r
         } else {
             centerX = dogCenterX

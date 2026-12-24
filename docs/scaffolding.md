@@ -1,7 +1,7 @@
 # Shiibby Scaffolding
 
-Target repository layout. Docs-first: `docs/` exists now; `src/`, `assets/`,
-`scripts/`, `tests/` are created at milestone M1 (see roadmap.md).
+Current repository layout. The app is implemented; `docs/` remains the design
+source of truth and should change before corresponding code changes.
 
 ```
 shiibby/
@@ -14,19 +14,19 @@ shiibby/
 │   ├── plan.md                    ← ordered implementation plan (tasks per phase)
 │   └── roadmap.md                 ← milestones + acceptance criteria
 │
-├── src/                           ← Swift sources (M1+)
+├── src/                           ← Swift sources
 │   ├── main.swift                 ← entry point: NSApplication bootstrap
 │   │
 │   ├── app/
 │   │   ├── AppDelegate.swift      ← lifecycle, LSUIElement (menu-bar-only) setup
-│   │   └── StatusBarController.swift  ← status item (dog.fill template icon,
-│   │                                  pulse on exit/entrance) + minimal dropdown
+│   │   └── StatusBarController.swift  ← `house.fill` template icon + dropdown
 │   │                                  (Focus session / Settings / Hide / Quit)
 │   │
 │   ├── pet/
 │   │   ├── PetWindow.swift        ← transparent NSPanel, one per screen (Dock+1 level)
 │   │   ├── PetView.swift          ← drawing surface (Canvas / sprite blit)
-│   │   ├── PetSprite.swift        ← frame atlas + animation table (row/frames/fps)
+│   │   ├── PetSprite.swift        ← current roster + frame atlas/loading and visible bounds
+│   │   ├── PetArtwork.swift       ← motions.json, decoded-frame cache, bounded bounds cache
 │   │   ├── PetAnimator.swift      ← 60 fps loop (.common-mode Timer; monotonic
 │   │   │                            systemUptime — switched off CVDisplayLink)
 │   │   ├── PetController.swift    ← per-tick FSM↔view↔physics orchestration,
@@ -77,7 +77,7 @@ shiibby/
 │   │   │                            frontmost+pattern / camera-mic (exploratory)
 │   │   └── MeetingState.swift     ← active flag, 60 s end-debounce, bubble queue hooks
 │   │
-│   ├── chat/                      ← optional chat, provider registry (REQ-CHAT-*)
+│   ├── chat/                      ← retained optional chat modules (REQ-CHAT-*); currently hidden in Settings
 │   │   ├── ChatProvider.swift     ← provider protocol + ChatEvent stream types
 │   │   │                            (thinking / chunk / done / error)
 │   │   ├── ProviderRegistry.swift ← registration, active provider, per-provider
@@ -101,26 +101,37 @@ shiibby/
 │       ├── Settings.swift         ← JSON-persisted settings, schemaVersion +
 │       │                            additive migrations, rules store model
 │       ├── SettingsFile.swift     ← tolerant reading + recovery (REQ-SYS-06)
+│       ├── UpdateChecker.swift    ← opt-in GitHub latest-release check
 │       ├── Permissions.swift      ← permission status + requests (REQ-SYS-07)
 │       └── SettingsRootView.swift ← SwiftUI settings panel (tabbed)
 │
 ├── assets/
-│   ├── sprites/                   ← pet animation atlases (webp / png) — not yet
-│   │                                created; procedural drawing until the M4 skin
-│   ├── sounds/                    ← optional UI sounds (not yet created)
+│   ├── icons/                     ← app icon inputs (scripts/make-icons.py)
+│   ├── sprites/                   ← optional bundled defaults (may be empty)
 │   └── Info.plist                 ← bundle plist template (LSUIElement = 1)
 │
-├── scripts/
-│   ├── build.sh                   ← swiftc → .app bundle → ad-hoc codesign
-│   ├── run.sh                     ← build + pkill old + launch
-│   ├── test.sh                    ← compile src+tests → run 22-suite runner
-│   ├── package.sh                 ← zip the release artifact
-│   └── verify/                    ← throwaway live-probe harnesses (chat, mock OAI)
+├── artwork-h3/                    ← local-only licensed artwork; ignored by git
+│   ├── shibby/ bernese/ border-collie/ carrot/ bunny/ capybara/ penguin-3/ seal/
+│   └── tools/                     ← local artwork preparation tools
 │
-└── tests/                         ← 22 suites; main.swift is the only runner,
+├── dist/                          ← generated disk images, ignored by git
+├── scripts/
+│   ├── build.sh                   ← swiftc → .app; copies local runtime artwork when present
+│   ├── run.sh                     ← build + pkill old + launch
+│   ├── test.sh                    ← compile src+tests → run 24-suite runner
+│   ├── make-dmg.sh                ← optional disk-image packaging
+│   ├── make-icons.py              ← app icon generation
+│   ├── shrink-artwork.py          ← reduce local runtime PNG size
+│   ├── setup-signing.sh           ← stable local codesign identity
+│   ├── package.sh                 ← legacy zip package helper
+│   └── verify/                    ← throwaway live-probe harnesses
+│
+└── tests/                         ← 24 suites; main.swift is the only runner,
     │                                each suite exposes run<Name>Tests() -> [String]
     ├── BehaviorFSMTests.swift     ← FSM transitions, weighting, dock-jump + fidget
-    ├── CorePhysicsTests.swift     ← physics integration (planned ThrowPhysicsTests)
+    ├── PetArtworkTests.swift       ← current pet roster + runtime artwork contract
+    ├── UpdateCheckerTests.swift    ← release-version parsing + update/error states
+    ├── CorePhysicsTests.swift      ← throw physics and interaction detector reset
     ├── PlatformTests.swift        ← platform perching physics + FSM (REQ-BEH-09)
     ├── PanelLevelTests.swift      ← Dock-perch z-order (pet Dock+1 / overlay Dock+2)
     ├── ScheduleEngineTests.swift  ← firing, idempotence, catch-up, registry dispatch,
@@ -143,15 +154,15 @@ shiibby/
 | Folder | Owns | Maps to requirements |
 |---|---|---|
 | `docs/` | Design decisions. Updated before code changes. | — |
-| `src/app/` | Process lifecycle, menu-bar presence (dog icon, 4 items only) | REQ-SYS-01, REQ-SYS-03 |
+| `src/app/` | Process lifecycle, `house.fill` menu-bar status item and 4-item menu | REQ-SYS-01, REQ-SYS-03 |
 | `src/pet/` | Everything that draws the pet: windows, frames, animation clock | REQ-PET-01..03 |
 | `src/behavior/` | What the pet does, when it hides, bubble lifecycle, menu-bar exit/entrance animation | REQ-BEH-01..07, REQ-MTG-03 |
 | `src/physics/` | Post-drag motion: fall, throw, bounce, landing squash; entrance drop | REQ-BEH-02, REQ-MTG-03 |
 | `src/schedule/` | Rules, app catalog, action/scope registries, engine, safety rails, app open/close, Chrome profiles, undo, audit | REQ-SCH-01..15 |
 | `src/meeting/` | Meeting detection signals + auto-hide state | REQ-MTG-01/02, REQ-BEH-07 |
-| `src/chat/` | Chat provider registry (protocol + adapters), selection/fallback, availability probing, chat bubble | REQ-CHAT-01..07 |
+| `src/chat/` | Retained provider registry and adapters; Settings currently hides chat and does not initialize providers | REQ-CHAT-01..07 |
 | `src/settings/` | Settings model, schemaVersion migrations, JSON persistence, settings UI | REQ-SYS-02 |
-| `assets/` | Sprites, sounds, bundle plist. No code. | REQ-PET-03 |
+| `assets/` | Bundle plist and app icon sources; optional sprites directory | REQ-PET-03 |
 | `scripts/` | Reproducible local build. No Xcode project needed. | REQ-SYS-04 |
 | `tests/` | Pure-logic unit tests (FSM, physics, schedule engine, provider parsing). Runnable via `swiftc` + a test main. | — |
 
@@ -165,28 +176,15 @@ shiibby.app/
 └── Contents/
     ├── Info.plist        ← LSUIElement = 1 (menu bar only, no Dock icon)
     ├── MacOS/shiibby     ← compiled binary
-    └── Resources/        ← sprites, sounds
+    └── Resources/        ← AppIcon.icns and sprites (when artwork is available)
 ```
 
-`scripts/build.sh` outline:
-
-```bash
-#!/bin/bash
-set -euo pipefail
-SDK=$(xcrun --sdk macosx --show-sdk-path)
-swiftc -O \
-  -target arm64-apple-macos13.0 \
-  -sdk "$SDK" \
-  $(find src -name '*.swift') \
-  -o build/shiibby
-# assemble bundle
-mkdir -p build/shiibby.app/Contents/MacOS build/shiibby.app/Contents/Resources
-cp build/shiibby            build/shiibby.app/Contents/MacOS/shiibby
-cp assets/Info.plist        build/shiibby.app/Contents/Info.plist
-cp -R assets/sprites        build/shiibby.app/Contents/Resources/sprites
-# ad-hoc sign (local use only)
-codesign --force --sign - build/shiibby.app
-```
+`scripts/build.sh` compiles the Swift sources, assembles `build/shiibby.app`,
+copies the app icon, and copies each local `artwork-h3/<pet-id>/` runtime tree
+into `Contents/Resources/sprites/<pet-id>` when local art is present. It excludes
+`source/` and `*.mp4`, and shrinks PNGs when Pillow is installed. `LOCAL_ARTWORK=0`
+omits local art. Signing uses the stable `shiibby-local` identity when available,
+otherwise it falls back to ad-hoc signing.
 
 ## Conventions
 
@@ -204,9 +202,10 @@ codesign --force --sign - build/shiibby.app
   FSM. **Exception:** the schedule engine is wall-clock based by necessity
   (rules mean real times); it re-anchors on wake and applies the catch-up
   window instead of drifting.
-- **Privacy:** no network calls anywhere except the optional chat — local
-  providers make no cloud calls; a cloud provider (REQ-CHAT-07, future) is
-  per-provider opt-in with Keychain-stored keys. No telemetry, no crash reporting.
+- **Privacy:** no automatic network calls. The update checker contacts GitHub
+  only after a button press; chat is currently hidden and does not initialize
+  providers. Any future cloud provider (REQ-CHAT-07) is per-provider opt-in with
+  Keychain-stored keys. No telemetry, no crash reporting.
 - **Enforcement is conservative by default:** rules ship as examples but
   disabled; `force` is opt-in per rule; the never-close protection list always
   wins; every decision is logged (rail 8).

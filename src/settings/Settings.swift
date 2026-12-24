@@ -243,7 +243,8 @@ struct BehaviorSettings: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = BehaviorSettings()
-        skinId = try c.decodeIfPresent(String.self, forKey: .skinId) ?? d.skinId
+        let savedSkinID = try c.decodeIfPresent(String.self, forKey: .skinId) ?? d.skinId
+        skinId = PetSkin.canonicalID(savedSkinID)
         petScale = try c.decodeIfPresent(Double.self, forKey: .petScale) ?? d.petScale
         walksEnabled = try c.decodeIfPresent(Bool.self, forKey: .walksEnabled) ?? d.walksEnabled
         iconPerching = try c.decodeIfPresent(Bool.self, forKey: .iconPerching) ?? d.iconPerching

@@ -1,15 +1,25 @@
 # shiibby
 
-A local-first desktop companion for macOS: a cute pet that lives on your screen,
-roams around, reacts to you — and enforces your app schedule: opens Slack at
-9:00, closes it at 18:00, closes a specific Chrome profile on weekdays — with
-undo, safety rails, and a full audit log. During meetings it runs into the menu
-bar and disappears (dog icon); it drops back down when the meeting ends.
-Optionally chats from a bubble through swappable providers — your local vLLM or
-the Hermes CLI bridge in v1, with cloud providers (ChatGPT, Claude) designed in
-as opt-in adapters.
+A local-first macOS desktop companion: a cute pet that lives on your screen,
+roams around and reacts to you, and enforces app schedules (for example, opening
+Slack at 09:00 or closing a specific Chrome profile). Actions use safety rails,
+undo and an audit log. The status item currently uses the template `house.fill`
+icon; meeting hide/return choreography runs through the menu bar.
 
-**Status:** docs-first. No code yet. Everything below is design.
+The Pet, Behavior, Schedule and Setup settings are available. Chat is currently
+hidden and its providers are not initialized. Update checks are opt-in: shiibby
+contacts GitHub only when you press **Check for updates**.
+
+## Run and test
+
+```bash
+bash scripts/run.sh      # build and relaunch
+bash scripts/test.sh     # run the unit suites
+```
+
+Optional installer image: `bash scripts/make-dmg.sh`. By default it includes
+local MiniMax H3 artwork; share only where its licence allows. Use
+`LOCAL_ARTWORK=0 bash scripts/make-dmg.sh` to omit that artwork.
 
 ## Design principles
 
@@ -19,9 +29,9 @@ as opt-in adapters.
   scopes dispatch through registries, chat providers plug into a provider
   registry, and settings evolve via schema-versioned migrations — future design
   changes land as data/registrations, never engine rewrites.
-- **Local-first & conservative:** zero network calls except optional chat;
-  enforcement rules ship disabled; every scheduled action passes safety rails
-  and an audit log.
+- **Local-first & conservative:** no automatic network calls; update checks
+  require a button press, chat is currently hidden, enforcement rules ship
+  disabled, and every scheduled action passes safety rails and an audit log.
 
 ## Documents
 
@@ -39,6 +49,5 @@ as opt-in adapters.
 - macOS 13+ (built & tested on Apple Silicon, macOS 15.7)
 - Swift 6.1.2 + Command Line Tools — no Xcode project, no third-party dependencies
 - Compiled with `swiftc` into a hand-assembled `.app` bundle (see scaffolding.md)
-- 100% local: shiibby itself makes zero network calls — chat is optional and
-  runs either against a user-configured local endpoint or a local Hermes CLI
-  subprocess; cloud providers are a future, explicitly opt-in policy (REQ-CHAT-07)
+- No automatic network calls: the update checker contacts GitHub only after a
+  user presses its button; chat is currently hidden and does not start providers.

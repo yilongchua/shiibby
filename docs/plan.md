@@ -60,13 +60,13 @@ Depends on: Phase 0.
 | 1.2 | Drawing surface + procedural placeholder pet (simple shapes; atlas comes with the first real skin) | `src/pet/PetView.swift`, `src/pet/PetSprite.swift` | REQ-PET-02 | renders at 2× on Retina; flip + scale transitions work |
 | 1.3 | 60 fps animation loop on `CVDisplayLink`, monotonic clock (`systemUptime`), frame table (row/frames/fps) | `src/pet/PetAnimator.swift` | REQ-PET-02 | loop survives sleep/wake without drift |
 | 1.4 | Behavior FSM v0: idle + walk-left/right with weighted random selection; walk targets 140–360 px, ~42 px/s | `src/behavior/BehaviorFSM.swift` | REQ-BEH-01 | unit test: weighting distribution + transition legality |
-| 1.5 | Status bar: `dog.fill` template icon + dropdown of exactly 4 items (Focus session ▸ / Settings… / Hide / Quit) with ⌘, / ⌘H / ⌘Q | `src/app/StatusBarController.swift` | REQ-SYS-01 | menu shows only 4 top-level items; shortcuts work |
+| 1.5 | Status bar: `house.fill` template icon + dropdown of exactly 4 items (Focus session ▸ / Settings… / Hide / Quit) with ⌘, / ⌘H / ⌘Q | `src/app/StatusBarController.swift` | REQ-SYS-01 | menu shows only 4 top-level items; shortcuts work |
 | 1.6 | Settings store v0: JSON load/save at `~/Library/Application Support/shiibby/settings.json`, sane defaults | `src/settings/Settings.swift` | REQ-SYS-02 | round-trip unit test (write → read → equal) |
 | 1.7 | Click interaction: single click → random one-shot reaction (cute/wave/jump) | `src/behavior/InteractionHandler.swift` | REQ-BEH-02 (partial) | manual checklist |
 | 1.8 | Wire assets dir into bundle (`Resources/sprites`), keep build script in sync | `assets/`, `scripts/build.sh` | REQ-PET-03 | bundle contains Resources after build |
 
 **Phase gate (M1 acceptance, roadmap.md):** pet walks, click reacts, menubar
-quits, no Dock icon, dog icon visible, RAM < 50 MB (`Activity Monitor` /
+quits, no Dock icon, house icon visible, RAM < 50 MB (`Activity Monitor` /
 `footprint`). REQ-PET-01/02, REQ-BEH-01, REQ-SYS-01/04.
 
 ---

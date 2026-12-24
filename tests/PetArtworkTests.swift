@@ -23,6 +23,9 @@ func runPetArtworkTests() -> [String] {
     defer { try? fm.removeItem(at: root) }
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 4, bitsPerSample: 8, samplesPerPixel: 4,
                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    if let pixels = rep.bitmapData {
+        for i in 0..<(rep.bytesPerRow * rep.pixelsHigh) { pixels[i] = 255 }
+    }
     let png = rep.representation(using: .png, properties: [:])!
     func write(_ id: String) {
         var table: [String: Any] = [:]
@@ -34,11 +37,11 @@ func runPetArtworkTests() -> [String] {
         }
         try? JSONSerialization.data(withJSONObject: table).write(to: root.appendingPathComponent("\(id)/motions.json"))
     }
-    write("shiba"); write("bernese"); write("border-collie"); write("sleepy-giant")   // a removed pet
+    write("shibby"); write("bernese"); write("border-collie"); write("carrot"); write("bunny"); write("sleepy-giant")   // a removed pet
     try? fm.removeItem(at: root.appendingPathComponent("bernese/wave/02.png"))
     try? Data("{".utf8).write(to: root.appendingPathComponent("border-collie/motions.json"))
     let found = PetSkin.illustrated(in: root)
-    expect(found.map(\.id) == ["shiba"], "only complete pets that were not removed are offered, got \(found.map(\.id))")
+    expect(found.map(\.id) == ["shibby", "carrot", "bunny"], "only complete current pets are offered, got \(found.map(\.id))")
     expect(PetSkin.illustrated(in: nil).isEmpty, "no artwork folder")
     if let art = found.first?.artwork {
         for name in PetArtwork.required + [.landed, .rising] {
@@ -46,12 +49,31 @@ func runPetArtworkTests() -> [String] {
         }
         expect(art.frame(for: PetPose(animation: .hidden)) == nil, "hidden draws nothing")
         expect(art.jumpArc(at: 0) == 0 && art.jumpArc(at: 0.125) > 30 && art.jumpArc(at: 0.24) == 0, "lifted only mid-jump")
+        for name in PetArtwork.required {
+            guard let motion = art.motions[name.rawValue] else { continue }
+            for index in 0..<motion.frames {
+                var pose = PetPose(animation: name)
+                pose.timeInAnimation = CGFloat(index) / CGFloat(motion.fps)
+                let bounds = art.opaqueBounds(for: pose)
+                expect(bounds != nil, "\(name) frame \(index + 1) has visible bounds")
+                expect(art.opaqueBounds(for: pose) == bounds, "\(name) frame \(index + 1) bounds are cached")
+            }
+        }
     }
 
     // 3. Unknown pets, and copies without artwork, still show a pet.
     expect(PetSkin.skin(id: "gone") == PetSkin.all[0], "unknown pet → first pet")
-    expect(PetSkin.roster(in: root).map(\.name) == ["Shibby"], "drawn pets are not offered beside artwork")
+    expect(PetSkin.roster(in: root).map(\.name) == ["Shibby", "Carrot", "Bunny"], "current displayed names follow the renamed folders")
     expect(PetSkin.roster(in: nil).map(\.id) == ["shiibby"], "no artwork → the drawn stand-in")
+
+    for (old, current) in [("shiba", "shibby"), ("rabbit-plush-2", "carrot"), ("rabbit-simple-2", "bunny")] {
+        let json = Data("{\"skinId\":\"\(old)\"}".utf8)
+        do {
+            let migrated = try JSONDecoder().decode(BehaviorSettings.self, from: json)
+            expect(migrated.skinId == current, "saved skin ID \(old) migrates to \(current)")
+            expect(PetSkin.canonicalID(old) == current, "runtime alias \(old) resolves to \(current)")
+        } catch { f.append("skin ID migration \(old) threw: \(error)") }
+    }
 
     // 4. One-shots last as long as the pet's own movement.
     // Fixed dice: the next move is random, and 4 % of the time it is another wave.

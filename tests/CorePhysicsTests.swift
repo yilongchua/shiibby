@@ -123,7 +123,7 @@ func runPettingDetectorTests() -> [String] {
 
     // 6. reset() clears samples.
     d = PettingDetector()
-    d.note(time: 0, x: 0)
+    _ = d.note(time: 0, x: 0)
     d.reset()
     fired = d.note(time: 0.01, x: 500)  // lone sample after reset
     expect(!fired, "reset clears samples", &f)

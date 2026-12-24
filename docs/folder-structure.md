@@ -12,11 +12,40 @@ when the layout changes.
 | `README.md` | Project overview + doc index | yes |
 | `docs/` | Design source of truth: scaffolding, folder-structure, wireframes, requirements, plan, roadmap | yes |
 | `src/` | All Swift application code (one module, no package manager) | yes |
-| `assets/` | Sprites, sounds, `Info.plist` template — data only, no code | yes |
+| `assets/` | App icon sources, optional default sprites, and `Info.plist` template — data only, no code | yes |
 | `scripts/` | Reproducible local build/run/package | yes |
 | `tests/` | Pure-logic unit tests + runner pattern | yes |
+| `artwork-h3/` | Local licensed pet artwork (runtime folders named by current app pet IDs); build copies only `motions.json` + runtime frames, excluding `source/` and `*.mp4` | **no** (MiniMax H3 licence; see `character-assets.md`) |
 | `build/` | Build output (`shiibby`, `shiibby.app`) — generated | **no** (gitignore) |
+| `dist/` | Optional disk-image package output | **no** (gitignore) |
 | `*.app`, `.DS_Store` | Artifacts / macOS noise | **no** (gitignore) |
+
+### Local artwork folders (`artwork-h3/`)
+
+The top-level folder IDs are the canonical skin IDs used by `PetSkin` and by
+`Resources/sprites/<id>/` in the built app. Current app roster:
+
+| App name | Folder / skin ID |
+|---|---|
+| Shibby | `shibby` |
+| Bernese | `bernese` |
+| Border Collie | `border-collie` |
+| Carrot | `carrot` |
+| Bunny | `bunny` |
+| Capybara | `capybara` |
+| Penguin 3 | `penguin-3` |
+| Seal | `seal` |
+
+Each active folder contains `motions.json`, one numbered-PNG folder for each
+runtime motion, a local `source/` directory, and a local preview MP4. The build
+copies the manifest and frames only; it excludes `source/` and MP4s. Legacy
+settings IDs `shiba`, `rabbit-plush-2`, and `rabbit-simple-2` are decoded as
+`shibby`, `carrot`, and `bunny` respectively. Do not commit the local art: its
+MiniMax H3 terms restrict distribution (see `character-assets.md`).
+`artwork-h3/removed/` and stale root previews (`all-20-pets.png`,
+`all-six-movements.png`, `all-three.mp4`, `pet-tab-cocoa.png`) were moved to
+Finder Trash. Active per-pet `source/` and `preview.mp4` files remain as
+provenance; they are not copied into the app.
 
 Runtime data lives outside the repo, under
 `~/Library/Application Support/shiibby/`:
@@ -63,7 +92,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 | File | Owns | Key API / types | Notes |
 |------|------|-----------------|-------|
 | `AppDelegate.swift` | Lifecycle, `LSUIElement` setup, single-instance enforcement, login item | `NSApplicationDelegate`, `SMAppService` (M4) | Owns the object graph; wires behavior/schedule/meeting/chat controllers |
-| `StatusBarController.swift` | Status item (dog.fill template icon), pulse hook for exit/entrance, dropdown of exactly 4 items: Focus session ▸ / Settings… / Hide / Quit | `NSStatusItem`, `NSMenu` | Only code that touches the menu bar. Focus session submenu lists upcoming fire-times + pause/resume + add rule (REQ-SCH-13) |
+| `StatusBarController.swift` | Status item (`house.fill` template icon), pulse hook for exit/entrance, dropdown of exactly 4 items: Focus session ▸ / Settings… / Hide / Quit | `NSStatusItem`, `NSMenu` | Only code that touches the menu bar. Focus session submenu lists upcoming fire-times + pause/resume + add rule (REQ-SCH-13) |
 
 ### `src/pet/` — everything that draws the pet → REQ-PET-01..03
 
@@ -71,7 +100,8 @@ Entry point. Creates `NSApplication`, sets activation policy from
 |------|------|-----------------|-------|
 | `PetWindow.swift` | Transparent `NSPanel` per screen: Dock+1 level (above the Dock band so a perched pet's feet stay visible), non-activating, all Spaces, mouse pass-through except pet rect | `NSPanel`, `NSWindow.Level`, `CGWindowLevelForKey` | Never key/main window; focus stealing is a phase-gate failure |
 | `PetView.swift` | Drawing surface; sprite blit + flip + scale transitions | `NSView` (AppKit) | SwiftUI Canvas acceptable *inside* the view; window chrome stays AppKit |
-| `PetSprite.swift` | Frame atlas loading; animation table (row / frames / fps per behavior); skin = atlas + table | — | Skin switch (M4) swaps atlas + table at runtime, no restart |
+| `PetSprite.swift` | Current picture-frame roster, `motions.json` loading, visible bounds, code-drawn fallback | `PetSkin`, `PetArtwork` | Folder IDs match the current Settings pet names; legacy saved IDs migrate on load |
+| `PetArtwork.swift` | Decoded-frame cache, motion timing, and bounded visible-bounds cache | `CGImage`, `CGRect` | Bounds use motion/frame keys and never retain decoded images |
 | `PetAnimator.swift` | 60 fps loop on a `.common`-mode `Timer` (monotonic clock, `systemUptime`) | `Timer` + `systemUptime` | Switched from `CVDisplayLink` so ticks keep firing during modal tracking loops / window drags. Sleep/wake safe by design (monotonic time, never wall-clock) |
 | `PetController.swift` | Per-tick orchestration: drives the FSM↔view↔physics loop, maps behavior → animation + feet-anchored panel position on the Dock top, holds the `platformProvider` + `desktopIconProvider`, handles double-click dock-jump and drag re-anchoring to the screen under the feet | glue over `behavior/` + `physics/` + `pet/` | Added during M1/M2 — not in the original tree. The single render + positioning funnel between the FSM and the window |
 | `PetContextMenu.swift` | Right-click menu on the pet: the manual meeting toggle | `NSMenu` | REQ-BEH-07; shown through `PetView.menu(for:)` |
@@ -117,7 +147,7 @@ Entry point. Creates `NSApplication`, sets activation policy from
 | `MeetingDetector.swift` | Signal sources in priority order: manual toggle (contract-grade) → window-title patterns (defaults "Huddle"/"Calling", user-editable per app) → frontmost-app + pattern → optional camera/mic probing (exploratory, off by default, behind a settings toggle); `MeetingProtection` = on / off / missing Screen Recording permission (REQ-MTG-04) | Built against a mockable signal interface so any app with a "Huddle" window works as a test double (Slack itself is not installed on the dev machine) |
 | `MeetingState.swift` | Active flag, 60 s end-debounce for detected meetings (manual ones last until turned off), hooks: ExitAnimation trigger, BubbleManager queueing, WellnessNudger pause, SafetyRails rail-5 arm/disarm | Single source of truth for "are we in a meeting" |
 
-### `src/chat/` — optional chat, provider registry → REQ-CHAT-01..07
+### `src/chat/` — retained provider registry; chat UI currently hidden → REQ-CHAT-01..07
 
 | File | Owns | Notes |
 |------|------|-------|
@@ -136,37 +166,41 @@ Entry point. Creates `NSApplication`, sets activation policy from
 | `Settings.swift` | JSON model (`settings.json`; written only by `RuleStore`), `schemaVersion` + additive migrations, defaults, reset-to-defaults; covers rules, protected apps, chat provider config (active provider, per-provider settings, safe-mode), behavior prefs | Codable; round-trip + migration unit tested |
 | `SettingsFile.swift` | Reads `settings.json` piece by piece, falls back to the backup, detects newer schemas and reports what happened | Pure reading, never writes (REQ-SYS-06) |
 | `Permissions.swift` | The two optional macOS permissions: wording, status, request, System Settings links, behind the `PermissionAccess` seam | The only place that can trigger a macOS prompt, and only from the Setup tab's buttons (REQ-SYS-07) |
-| `SettingsRootView.swift` | SwiftUI tabbed window: Behavior / Schedule (per-rule enable checkboxes, REQ-SCH-16) / Chat (provider picker + per-provider config) / Setup (permissions, REQ-SYS-07) / About | AppKit elsewhere; SwiftUI only here (conventions, scaffolding.md). Named `SettingsRootView`, not `SettingsWindow` |
+| `SettingsRootView.swift` | SwiftUI tabs: Pet / Behavior / Schedule / Setup; Chat is hidden while `ChatSettings.isOffered` is false. Setup includes permissions and opt-in update checks | AppKit elsewhere; SwiftUI only here (conventions, scaffolding.md). Named `SettingsRootView`, not `SettingsWindow` |
 
 ## `assets/` — data only, no code
 
 | Path | Owns |
 |------|------|
-| `sprites/` | Per-skin animation atlases (webp/png) + animation tables (row/frames/fps). ≥2 skins at M4. **Not yet created** — the pet draws procedurally today; this dir lands with the first atlas skin (REQ-PET-03), and `build.sh` copies it only when present |
-| `sounds/` | Optional minimal UI blips only (non-goal: anything beyond that). **Not yet created** |
+| `icons/` | App icon source files; regenerated by `scripts/make-icons.py` |
+| `sprites/` | Optional default sprite directory; currently empty. Runtime illustrated pets come from local `artwork-h3/` when available |
 | `Info.plist` | Bundle plist template: `LSUIElement=1`, `CFBundleIdentifier=local.shiibby`, `LSMinimumSystemVersion=13.0`, `NSHighResolutionCapable=1` |
 
 ## `scripts/` — reproducible local build
 
 | Script | Does |
 |--------|------|
-| `build.sh` | `swiftc -O` over `find src -name '*.swift'` → assemble `.app` → copy plist (+ `sprites` if present) → ad-hoc codesign (`codesign --force --sign -`) |
+| `build.sh` | `swiftc -O` over `src/*.swift`; assembles `.app`, copies app icon and local runtime artwork, then signs with `shiibby-local` when available |
 | `setup-signing.sh` | One-time local signing identity; only `codesign` is trusted with the key. Its header explains how to replace an older one |
 | `run.sh` | build + `pkill` old instance + launch |
-| `test.sh` | compile every `src/*.swift` (minus `main.swift`) + `tests/*` → run the 22-suite runner headlessly |
-| `package.sh` | zip the release artifact |
+| `test.sh` | compile every source and test → run the 24-suite runner headlessly |
+| `make-dmg.sh` | optional drag-to-Applications disk image in `dist/`; `LOCAL_ARTWORK=0` omits local art |
+| `package.sh` | zip the release artifact into `dist/`; `LOCAL_ARTWORK=0` omits local art |
+| `make-icons.py`, `shrink-artwork.py` | app-icon generation and local runtime PNG size reduction |
 | `verify/` | throwaway live-probe harnesses (chat endpoint, mock OpenAI server) — not part of the build/test path |
 
 ## `tests/` — pure-logic unit tests
 
 Runnable via `swiftc` + a test main (no Xcode test runner). `tests/main.swift` is
 the only top-level runner; each suite file exposes `run<Name>Tests() -> [String]`.
-Shipped suites (22 green via `scripts/test.sh`):
+Shipped suites (24 green via `scripts/test.sh`):
 
 | File | Covers |
 |------|--------|
 | `BehaviorFSMTests.swift` | Transition legality, weighting distribution, hold timings, dock-jump + idle fidget (REQ-BEH-08) |
-| `CorePhysicsTests.swift` | Drop height → landing squash, throw/bounce integration (was planned as `ThrowPhysicsTests.swift`) |
+| `CorePhysicsTests.swift` | Drop height → landing squash, throw/bounce integration, interaction-detector reset |
+| `PetArtworkTests.swift` | Current pet roster, legacy ID migration, complete artwork validation, motion timing, and visible-bounds caching |
+| `UpdateCheckerTests.swift` | Version comparison, release parsing, expected-repository URL validation, and error states |
 | `PlatformTests.swift` | Platform physics + FSM: land-on / miss-through / highest-wins / stand / drop / constrained stroll (REQ-BEH-09) |
 | `DockFloorTests.swift` | True-floor Dock model: auto-mount / walk-off drop / fidget on Dock vs icon / menu-bar step-down / floor-only regression (REQ-BEH-08 revised) |
 | `KeepAwakeTests.swift` | Keep awake (built-in caffeinate): settings round-trip + legacy-JSON default-off + IOKit manager lifecycle (REQ-BEH-12) |
@@ -197,7 +231,8 @@ Decision rules — apply in order:
    state changes drive `ExitAnimation` + rail 5).
 5. **Does it talk to a language model?** → `src/chat/providers/` as a new
    `ChatProvider` adapter + one registration line in `ProviderRegistry`.
-   shiibby opens no sockets anywhere else. Cloud adapters additionally follow
+   shiibby opens sockets only through an enabled chat provider or the explicit
+   update-check button. Cloud adapters additionally follow
    the REQ-CHAT-07 policy (opt-in, Keychain keys, "cloud" badge).
 6. **Does it persist?** → model in `src/settings/Settings.swift` (JSON with
    schemaVersion migration) or `src/schedule/AuditLog.swift` (rotating

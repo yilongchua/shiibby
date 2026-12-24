@@ -44,7 +44,9 @@ enum UpdateChecker {
               let tag = json["tag_name"] as? String else {
             return .failed("Could not read GitHub's answer.")
         }
-        let page = (json["html_url"] as? String).flatMap(URL.init(string:)) ?? releasesPage
+        // Never trust html_url: it can contain another host or dot-segment paths.
+        // The releases page is a fixed, safe destination for the download link.
+        let page = releasesPage
         return isNewer(tag, than: current) ? .available(latest: tag, url: page) : .upToDate(current: current)
     }
 

@@ -1,20 +1,41 @@
 # Character artwork: style, motions and file list
 
-Draft, 2026-12-23. Nine characters, each animated with AI-made artwork:
-Qwen-Image-2512 for the character design, Qwen-Image-Edit-2511 for its poses and
-MiniMax H3 for movement. The style and first three characters are chosen, two
-rabbits are proposed, and four characters are still open.
+Current app roster and local folder names (checked 2026-12-24):
 
-## Totals
+| App name | Folder / skin ID |
+|---|---|
+| Shibby | `shibby` |
+| Bernese | `bernese` |
+| Border Collie | `border-collie` |
+| Carrot | `carrot` |
+| Bunny | `bunny` |
+| Capybara | `capybara` |
+| Penguin 3 | `penguin-3` |
+| Seal | `seal` |
 
-| | Per character | Nine characters |
+The app loads these IDs from `artwork-h3/<id>/motions.json` and the numbered
+motion folders. Saved IDs from older builds are migrated: `shiba` → `shibby`,
+`rabbit-plush-2` → `carrot`, `rabbit-simple-2` → `bunny`. Full-resolution artwork
+remains local and is excluded from git because MiniMax H3 distribution is
+restricted; `scripts/build.sh` includes it only in a local build. The obsolete
+`artwork-h3/removed/` archive and stale root previews (`all-20-pets.png`,
+`all-six-movements.png`, `all-three.mp4`, `pet-tab-cocoa.png`) were moved to
+Finder Trash. Per-pet `source/` and `preview.mp4` files remain as provenance,
+not runtime resources.
+
+The sections below preserve the original design and generation notes; counts
+and proposed names there are historical, not the current app roster.
+
+## Historical generation targets (not current app inventory)
+
+| | Per character | Nine-character plan |
 |---|---|---|
 | Reference picture | 1 | 9 |
 | Starting poses | 12 | 108 |
 | Video clips to generate | 10 | 90 |
-| **Finished motion files in the app** | **12** | **108** |
+| **Finished motion files in the original plan** | **12** | **108** |
 
-These are final counts. Expect to generate several attempts for many of them.
+These were planning counts; the current app roster and runtime folders are listed above.
 
 ## Motions
 
@@ -130,12 +151,14 @@ collie has brown markings and a chunky head, replacing the slim black and white 
 above. A chunkier Bernese was tried and rejected because its head was too big. Exact
 prompts, settings and lessons: [picture recipes](characters/recipes/README.md).
 
-### Two original rabbits (inspiration confirmed 2026-12-23, designs proposed)
+### Bunny and Carrot (current app names; original design notes)
 
-Both start from a well-known rabbit but must not be recognisable as it. Use no
-original names, clothes, logos or pictures of either as model input.
+These two original rabbit designs are in the current app. `bunny` is the simple
+rabbit and `carrot` is the plush rabbit; the old IDs were `rabbit-simple-2` and
+`rabbit-plush-2` respectively. Both must remain original and not recognisable as
+any existing character.
 
-| | `rabbit-simple` | `rabbit-plush` |
+| | `bunny` | `carrot` |
 |---|---|---|
 | Inspired by | Miffy: few details, rounded shapes, calm | Jellycat Bashful Bunny: long floppy ears, very soft fur |
 | Colours | Warm grey, cream belly | Cocoa brown, cream muzzle and feet |
@@ -165,11 +188,13 @@ Standing size, so the characters look right beside each other. Frames are 400 x
 | Shiba Inu | 110 x 100 | 220 x 200 |
 | Bernese Mountain Dog | 130 x 112 | 260 x 224 |
 | Border Collie | 128 x 104 | 256 x 208 |
-| Simple rabbit, with ears | 84 x 112 | 168 x 224 |
-| Plush rabbit | 90 x 100 | 180 x 200 |
+| Bunny (simple rabbit, with ears) | 84 x 112 | 168 x 224 |
+| Carrot (plush rabbit) | 90 x 100 | 180 x 200 |
 
-Full measurements and frame-by-frame movements: [Shiba](characters/shiba.md). The
-others follow the same layout once the Shiba works. Rabbits hop for `walk` and `run`.
+Full measurements and frame-by-frame movement notes: [Shiba](characters/shiba.md)
+(original design reference). These dimensions are reference targets; the active
+runtime roster and folder IDs are listed at the top. Rabbits hop for `walk` and
+`run`.
 
 ### Reference links
 

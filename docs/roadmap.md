@@ -6,7 +6,7 @@
 - [x] Design revision 1: schedule-based enforcement (rules, not sessions),
       minimal menubar (Focus session / Settings / Hide / Quit), Chrome-profile
       close scope, vLLM chat, Slack-meeting auto-hide — wireframes §5–§10
-- [x] Design revision 2: dog menu-bar icon (`dog.fill`, template) + run-to-menu-bar
+- [x] Design revision 2: menu-bar icon + run-to-menu-bar
       meeting exit/entrance animation (REQ-MTG-03, wireframes §9); chat as two
       backends — vLLM direct + Hermes CLI bridge with `--resume` multi-turn
       (REQ-CHAT-04/05, wireframes §10) — bridge live-verified 2026-12-10 on
@@ -31,12 +31,12 @@ Deliverables:
 - Idle + walk-right/left + click-reaction behavior (subset of the FSM)
 - 60 fps animation loop; first skin (procedural drawing or one sprite atlas)
 - Menu-bar dropdown: exactly Focus session / Settings / Hide / Quit;
-  status item uses the `dog.fill` template icon (REQ-SYS-01)
-- `scripts/build.sh` producing a runnable, ad-hoc-signed `.app`
+  status item uses the `house.fill` template icon (REQ-SYS-01)
+- `scripts/build.sh` producing a runnable, signed `.app` (stable local identity when available)
 
 **Acceptance:** `scripts/run.sh` launches shiibby; the pet walks along the
 screen bottom; clicking triggers a reaction; quitting from the menubar works;
-no Dock icon; dog icon visible in the menu bar; RAM < 50 MB. REQ-PET-01/02,
+no Dock icon; house icon visible in the menu bar; RAM < 50 MB. REQ-PET-01/02,
 REQ-BEH-01, REQ-SYS-01/04.
 
 ## M2 — Behavior & physics

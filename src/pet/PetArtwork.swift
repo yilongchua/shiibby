@@ -98,14 +98,18 @@ final class PetArtwork {
 
     // MARK: visible outline
 
-    private var boundsCache: [ObjectIdentifier: (image: CGImage, rect: CGRect)] = [:]
+    // Bounds are keyed by artwork coordinates, not CGImage identity. Keeping
+    // CGImage objects here would defeat the decoded-frame cache's memory limit.
+    private var boundsCache: [String: CGRect] = [:]
 
     /// Where the picture actually has pixels, in 200-pt canvas points (y up),
     /// so a bubble can sit on the pet itself instead of its empty margin.
-    /// Measured on a 100x100 copy and cached per frame.
-    func opaqueBounds(of image: CGImage) -> CGRect? {
-        let id = ObjectIdentifier(image)
-        if let hit = boundsCache[id] { return hit.rect }
+    /// Measured on a 100x100 copy and cached per motion/frame.
+    func opaqueBounds(for pose: PetPose) -> CGRect? {
+        guard let (motion, index) = frame(for: pose),
+              let image = image(for: pose) else { return nil }
+        let key = "\(motion)/\(index)"
+        if let hit = boundsCache[key] { return hit }
         let n = 100
         var pixels = [UInt8](repeating: 0, count: n * n)
         let measured: Bool = pixels.withUnsafeMutableBytes { buf in
@@ -128,8 +132,9 @@ final class PetArtwork {
         let k = PetSprite.canvasSize.width / CGFloat(n)
         let rect = CGRect(x: CGFloat(minX) * k, y: CGFloat(n - 1 - maxY) * k,
                           width: CGFloat(maxX - minX + 1) * k, height: CGFloat(maxY - minY + 1) * k)
-        if boundsCache.count > 3000 { boundsCache.removeAll() }
-        boundsCache[id] = (image, rect)   // keeps the image alive, so the id stays unique
+        // Keep only small CGRect values; never retain decoded CGImage frames.
+        if boundsCache.count >= 512 { boundsCache.removeAll() }
+        boundsCache[key] = rect
         return rect
     }
 }
