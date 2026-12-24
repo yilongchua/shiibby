@@ -1,0 +1,321 @@
+{
+  "model": "MiniMax H3, first/last-frame version",
+  "model_files": [
+    "minimax_h3_fl2va_pruned_nvfp4_convrot_int8",
+    "minimax_h3_fl2v_turbo_8step_v1.0 (LoRA, strength 1.0)",
+    "qwen3vl_32b_minimax_h3_nvfp4_awq",
+    "minimax_h3_video_vae_int8_convrot"
+  ],
+  "engine": "ComfyUI; sampler res_multistep, scheduler simple, denoise 1.0",
+  "clip": "768x768, 124 frames, 24 fps, about 60 s to make",
+  "name": "bernese-expectant-video",
+  "status": "works, waiting for approval",
+  "made": "2026-12-24",
+  "clips": [
+    {
+      "clip": "bernese_toexpectant_9003",
+      "first_picture": "idle pose on flat pink (236,120,214)",
+      "last_picture": "expectant pose on flat pink (236,120,214)",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat orchid magenta-pink paper backdrop. The standing dog sits down smoothly, then lifts its head and looks up with wide open eyes. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop is the same single flat orchid magenta-pink colour in every frame, from the first to the last, and never changes colour. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9003
+      }
+    },
+    {
+      "clip": "bernese_expectant_9003",
+      "first_picture": "expectant pose on flat pink (236,120,214)",
+      "last_picture": "expectant pose on flat pink (236,120,214)",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat orchid magenta-pink paper backdrop. The sitting dog looks up happily with wide open eyes, wags its tail from side to side and shifts slightly with excitement, mouth closed. The dog is alone and nothing else appears. The body stays seated. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop is the same single flat orchid magenta-pink colour in every frame, from the first to the last, and never changes colour. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9003
+      }
+    }
+  ],
+  "failed_tries": {
+    "bernese_toexpectant_9001": {
+      "why": "background changed colour",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat pink paper backdrop. The standing dog sits down smoothly, then lifts its head and looks up with wide open eyes. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat pink in every frame. Fixed camera, one continuous shot."
+    },
+    "bernese_toexpectant_9002": {
+      "why": "background changed colour",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat orchid magenta-pink paper backdrop. The standing dog sits down smoothly, then lifts its head and looks up with wide open eyes. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop is the same single flat orchid magenta-pink colour in every frame, from the first to the last, and never changes colour. Fixed camera, one continuous shot."
+    },
+    "bernese_expectant_9001": {
+      "why": "falling treats, background changed colour",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat pink paper backdrop. The sitting dog looks up excitedly, waiting for a treat: it wags its tail quickly from side to side and shifts slightly with excitement, ears alert, eyes wide open. The body stays seated. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat pink in every frame. Fixed camera, one continuous shot."
+    },
+    "bernese_expectant_9002": {
+      "why": "background changed colour, floating objects",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat orchid magenta-pink paper backdrop. The sitting dog looks up happily with wide open eyes, wags its tail from side to side and shifts slightly with excitement, mouth closed. The dog is alone and nothing else appears. The body stays seated. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop is the same single flat orchid magenta-pink colour in every frame, from the first to the last, and never changes colour. Fixed camera, one continuous shot."
+    }
+  },
+  "frames_used": {
+    "numbered_from": 0,
+    "list": [
+      [
+        "bernese_toexpectant_9003",
+        0
+      ],
+      [
+        "bernese_toexpectant_9003",
+        4
+      ],
+      [
+        "bernese_toexpectant_9003",
+        6
+      ],
+      [
+        "bernese_toexpectant_9003",
+        9
+      ],
+      [
+        "bernese_toexpectant_9003",
+        11
+      ],
+      [
+        "bernese_toexpectant_9003",
+        13
+      ],
+      [
+        "bernese_toexpectant_9003",
+        15
+      ],
+      [
+        "bernese_toexpectant_9003",
+        17
+      ],
+      [
+        "bernese_toexpectant_9003",
+        19
+      ],
+      [
+        "bernese_toexpectant_9003",
+        21
+      ],
+      [
+        "bernese_toexpectant_9003",
+        23
+      ],
+      [
+        "bernese_toexpectant_9003",
+        25
+      ],
+      [
+        "bernese_toexpectant_9003",
+        27
+      ],
+      [
+        "bernese_toexpectant_9003",
+        30
+      ],
+      [
+        "bernese_toexpectant_9003",
+        32
+      ],
+      [
+        "bernese_toexpectant_9003",
+        34
+      ],
+      [
+        "bernese_toexpectant_9003",
+        38
+      ],
+      [
+        "bernese_toexpectant_9003",
+        54
+      ],
+      [
+        "bernese_toexpectant_9003",
+        58
+      ],
+      [
+        "bernese_toexpectant_9003",
+        62
+      ],
+      [
+        "bernese_toexpectant_9003",
+        68
+      ],
+      [
+        "bernese_toexpectant_9003",
+        74
+      ],
+      [
+        "bernese_expectant_9003",
+        2
+      ],
+      [
+        "bernese_expectant_9003",
+        4
+      ],
+      [
+        "bernese_expectant_9003",
+        6
+      ],
+      [
+        "bernese_expectant_9003",
+        8
+      ],
+      [
+        "bernese_expectant_9003",
+        10
+      ],
+      [
+        "bernese_expectant_9003",
+        12
+      ],
+      [
+        "bernese_expectant_9003",
+        14
+      ],
+      [
+        "bernese_expectant_9003",
+        16
+      ],
+      [
+        "bernese_expectant_9003",
+        18
+      ],
+      [
+        "bernese_expectant_9003",
+        20
+      ],
+      [
+        "bernese_expectant_9003",
+        22
+      ],
+      [
+        "bernese_expectant_9003",
+        24
+      ],
+      [
+        "bernese_expectant_9003",
+        26
+      ],
+      [
+        "bernese_expectant_9003",
+        28
+      ],
+      [
+        "bernese_expectant_9003",
+        30
+      ],
+      [
+        "bernese_expectant_9003",
+        32
+      ],
+      [
+        "bernese_expectant_9003",
+        34
+      ],
+      [
+        "bernese_expectant_9003",
+        36
+      ],
+      [
+        "bernese_toexpectant_9003",
+        74
+      ],
+      [
+        "bernese_toexpectant_9003",
+        68
+      ],
+      [
+        "bernese_toexpectant_9003",
+        62
+      ],
+      [
+        "bernese_toexpectant_9003",
+        58
+      ],
+      [
+        "bernese_toexpectant_9003",
+        54
+      ],
+      [
+        "bernese_toexpectant_9003",
+        38
+      ],
+      [
+        "bernese_toexpectant_9003",
+        34
+      ],
+      [
+        "bernese_toexpectant_9003",
+        32
+      ],
+      [
+        "bernese_toexpectant_9003",
+        30
+      ],
+      [
+        "bernese_toexpectant_9003",
+        27
+      ],
+      [
+        "bernese_toexpectant_9003",
+        25
+      ],
+      [
+        "bernese_toexpectant_9003",
+        23
+      ],
+      [
+        "bernese_toexpectant_9003",
+        21
+      ],
+      [
+        "bernese_toexpectant_9003",
+        19
+      ],
+      [
+        "bernese_toexpectant_9003",
+        17
+      ],
+      [
+        "bernese_toexpectant_9003",
+        15
+      ],
+      [
+        "bernese_toexpectant_9003",
+        13
+      ],
+      [
+        "bernese_toexpectant_9003",
+        11
+      ],
+      [
+        "bernese_toexpectant_9003",
+        9
+      ],
+      [
+        "bernese_toexpectant_9003",
+        6
+      ],
+      [
+        "bernese_toexpectant_9003",
+        4
+      ],
+      [
+        "bernese_toexpectant_9003",
+        0
+      ]
+    ]
+  },
+  "result": "62 frames at 12 fps, 400x400, ground line y=352",
+  "frames_that_repeat": [
+    23,
+    40
+  ],
+  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+}

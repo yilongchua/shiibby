@@ -1,0 +1,114 @@
+{
+  "model": "MiniMax H3, first/last-frame version",
+  "model_files": [
+    "minimax_h3_fl2va_pruned_nvfp4_convrot_int8",
+    "minimax_h3_fl2v_turbo_8step_v1.0 (LoRA, strength 1.0)",
+    "qwen3vl_32b_minimax_h3_nvfp4_awq",
+    "minimax_h3_video_vae_int8_convrot"
+  ],
+  "engine": "ComfyUI; sampler res_multistep, scheduler simple, denoise 1.0",
+  "clip": "768x768, 124 frames, 24 fps, about 60 s to make",
+  "name": "shiba-dragged-video",
+  "status": "works, waiting for approval",
+  "made": "2026-12-24",
+  "clips": [
+    {
+      "clip": "shiba_dragged_9001",
+      "first_picture": "dragged pose on flat blue (110,165,235)",
+      "last_picture": "dragged pose on flat blue (110,165,235)",
+      "prompt": "A minimalist cartoon sticker animation: one orange and white Shiba Inu on a blank, empty, flat light blue paper backdrop. The dog hangs in the air as if gently held up by its back, its four legs dangling loose and limp and swinging softly like a pendulum, its worried eyes looking around. It does not walk. It stays in the air. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat light blue in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9001
+      }
+    }
+  ],
+  "failed_tries": {},
+  "frames_used": {
+    "numbered_from": 0,
+    "list": [
+      [
+        "shiba_dragged_9001",
+        25
+      ],
+      [
+        "shiba_dragged_9001",
+        27
+      ],
+      [
+        "shiba_dragged_9001",
+        29
+      ],
+      [
+        "shiba_dragged_9001",
+        31
+      ],
+      [
+        "shiba_dragged_9001",
+        33
+      ],
+      [
+        "shiba_dragged_9001",
+        35
+      ],
+      [
+        "shiba_dragged_9001",
+        37
+      ],
+      [
+        "shiba_dragged_9001",
+        39
+      ],
+      [
+        "shiba_dragged_9001",
+        41
+      ],
+      [
+        "shiba_dragged_9001",
+        43
+      ],
+      [
+        "shiba_dragged_9001",
+        45
+      ],
+      [
+        "shiba_dragged_9001",
+        47
+      ],
+      [
+        "shiba_dragged_9001",
+        49
+      ],
+      [
+        "shiba_dragged_9001",
+        51
+      ],
+      [
+        "shiba_dragged_9001",
+        53
+      ],
+      [
+        "shiba_dragged_9001",
+        55
+      ],
+      [
+        "shiba_dragged_9001",
+        57
+      ],
+      [
+        "shiba_dragged_9001",
+        59
+      ]
+    ]
+  },
+  "result": "18 frames at 12 fps, 400x400, ground line y=352",
+  "frames_that_repeat": [
+    1,
+    18
+  ],
+  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+}

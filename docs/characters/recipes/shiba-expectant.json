@@ -1,0 +1,28 @@
+{
+  "name": "shiba-expectant",
+  "status": "passed",
+  "scores": {
+    "looks_like_original": 4,
+    "did_what_prompt_asked": 5
+  },
+  "note": "Looks up with open eyes",
+  "made": "2026-12-23",
+  "picture": "../poses/shiba/final/expectant.jpg",
+  "input_picture": "../poses/shiba/final/idle.png",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Change only the body pose: the dog now sits upright on its bottom with both front paws on the ground, head lifted, looking up to the upper right with wide open eyes, ears fully alert, waiting for a treat. Keep the head shape, head size, face, markings and ears of the dog as they are in the picture. Keep all fur colours, markings and the curled tail unchanged from the picture. Exactly four legs in total and one tail. Same cartoon style, shading and outline. Facing right, whole dog visible with space around it. Plain flat bright green background, no shadow on the ground, no text, no props.",
+  "negative_prompt": "changed colours, different dog, different face, smaller head, human hand, fingers, extra legs, missing legs, extra paws, two tails, facing left, ground shadow, floor, motion lines, speed lines, text, cropped, blurry, photorealistic",
+  "settings_we_chose": {
+    "seed": 7002,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

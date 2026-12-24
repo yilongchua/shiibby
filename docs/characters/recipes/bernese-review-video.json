@@ -1,0 +1,437 @@
+{
+  "model": "MiniMax H3, first/last-frame version",
+  "model_files": [
+    "minimax_h3_fl2va_pruned_nvfp4_convrot_int8",
+    "minimax_h3_fl2v_turbo_8step_v1.0 (LoRA, strength 1.0)",
+    "qwen3vl_32b_minimax_h3_nvfp4_awq",
+    "minimax_h3_video_vae_int8_convrot"
+  ],
+  "engine": "ComfyUI; sampler res_multistep, scheduler simple, denoise 1.0",
+  "clip": "768x768, 124 frames, 24 fps, about 60 s to make",
+  "name": "bernese-review-video",
+  "status": "works, waiting for approval",
+  "made": "2026-12-24",
+  "clips": [
+    {
+      "clip": "bernese_toreview_9001",
+      "first_picture": "idle pose on flat pink (236,120,214)",
+      "last_picture": "review pose on flat pink (236,120,214)",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat pink paper backdrop. The standing dog sits down smoothly, then lowers its head and looks down at the ground in front of it. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat pink in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9001
+      }
+    },
+    {
+      "clip": "bernese_review_9003",
+      "first_picture": "review pose on flat pink (236,120,214)",
+      "last_picture": "review pose on flat pink (236,120,214)",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat orchid magenta-pink paper backdrop. The sitting dog looks down at its own front paws, calm and thoughtful: its half-closed eyes move slowly from left to right and back, its head follows a little, and it gives one small nod. The dog is alone and nothing else appears. The body stays seated. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop is the same single flat orchid magenta-pink colour in every frame, from the first to the last, and never changes colour. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9003
+      }
+    }
+  ],
+  "failed_tries": {
+    "bernese_review_9001": {
+      "why": "added a book",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat pink paper backdrop. The sitting dog quietly reads something on the ground in front of it: its half-closed eyes move slowly from left to right and back, its head follows a little, and it gives one small nod. The body stays seated. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat pink in every frame. Fixed camera, one continuous shot."
+    }
+  },
+  "frames_used": {
+    "numbered_from": 0,
+    "list": [
+      [
+        "bernese_toreview_9001",
+        0
+      ],
+      [
+        "bernese_toreview_9001",
+        4
+      ],
+      [
+        "bernese_toreview_9001",
+        6
+      ],
+      [
+        "bernese_toreview_9001",
+        8
+      ],
+      [
+        "bernese_toreview_9001",
+        10
+      ],
+      [
+        "bernese_toreview_9001",
+        12
+      ],
+      [
+        "bernese_toreview_9001",
+        14
+      ],
+      [
+        "bernese_toreview_9001",
+        16
+      ],
+      [
+        "bernese_toreview_9001",
+        18
+      ],
+      [
+        "bernese_toreview_9001",
+        20
+      ],
+      [
+        "bernese_toreview_9001",
+        22
+      ],
+      [
+        "bernese_toreview_9001",
+        24
+      ],
+      [
+        "bernese_toreview_9001",
+        26
+      ],
+      [
+        "bernese_toreview_9001",
+        28
+      ],
+      [
+        "bernese_toreview_9001",
+        30
+      ],
+      [
+        "bernese_toreview_9001",
+        34
+      ],
+      [
+        "bernese_toreview_9001",
+        36
+      ],
+      [
+        "bernese_toreview_9001",
+        38
+      ],
+      [
+        "bernese_toreview_9001",
+        40
+      ],
+      [
+        "bernese_toreview_9001",
+        42
+      ],
+      [
+        "bernese_toreview_9001",
+        44
+      ],
+      [
+        "bernese_toreview_9001",
+        51
+      ],
+      [
+        "bernese_toreview_9001",
+        62
+      ],
+      [
+        "bernese_toreview_9001",
+        64
+      ],
+      [
+        "bernese_toreview_9001",
+        66
+      ],
+      [
+        "bernese_toreview_9001",
+        68
+      ],
+      [
+        "bernese_toreview_9001",
+        70
+      ],
+      [
+        "bernese_toreview_9001",
+        72
+      ],
+      [
+        "bernese_toreview_9001",
+        81
+      ],
+      [
+        "bernese_review_9003",
+        2
+      ],
+      [
+        "bernese_review_9003",
+        5
+      ],
+      [
+        "bernese_review_9003",
+        8
+      ],
+      [
+        "bernese_review_9003",
+        11
+      ],
+      [
+        "bernese_review_9003",
+        14
+      ],
+      [
+        "bernese_review_9003",
+        17
+      ],
+      [
+        "bernese_review_9003",
+        20
+      ],
+      [
+        "bernese_review_9003",
+        23
+      ],
+      [
+        "bernese_review_9003",
+        26
+      ],
+      [
+        "bernese_review_9003",
+        29
+      ],
+      [
+        "bernese_review_9003",
+        32
+      ],
+      [
+        "bernese_review_9003",
+        35
+      ],
+      [
+        "bernese_review_9003",
+        38
+      ],
+      [
+        "bernese_review_9003",
+        41
+      ],
+      [
+        "bernese_review_9003",
+        44
+      ],
+      [
+        "bernese_review_9003",
+        47
+      ],
+      [
+        "bernese_review_9003",
+        50
+      ],
+      [
+        "bernese_review_9003",
+        53
+      ],
+      [
+        "bernese_review_9003",
+        56
+      ],
+      [
+        "bernese_review_9003",
+        59
+      ],
+      [
+        "bernese_review_9003",
+        62
+      ],
+      [
+        "bernese_review_9003",
+        65
+      ],
+      [
+        "bernese_review_9003",
+        68
+      ],
+      [
+        "bernese_review_9003",
+        71
+      ],
+      [
+        "bernese_review_9003",
+        74
+      ],
+      [
+        "bernese_review_9003",
+        77
+      ],
+      [
+        "bernese_review_9003",
+        80
+      ],
+      [
+        "bernese_review_9003",
+        83
+      ],
+      [
+        "bernese_review_9003",
+        86
+      ],
+      [
+        "bernese_review_9003",
+        89
+      ],
+      [
+        "bernese_review_9003",
+        92
+      ],
+      [
+        "bernese_review_9003",
+        95
+      ],
+      [
+        "bernese_review_9003",
+        98
+      ],
+      [
+        "bernese_review_9003",
+        101
+      ],
+      [
+        "bernese_review_9003",
+        104
+      ],
+      [
+        "bernese_review_9003",
+        107
+      ],
+      [
+        "bernese_toreview_9001",
+        81
+      ],
+      [
+        "bernese_toreview_9001",
+        72
+      ],
+      [
+        "bernese_toreview_9001",
+        70
+      ],
+      [
+        "bernese_toreview_9001",
+        68
+      ],
+      [
+        "bernese_toreview_9001",
+        66
+      ],
+      [
+        "bernese_toreview_9001",
+        64
+      ],
+      [
+        "bernese_toreview_9001",
+        62
+      ],
+      [
+        "bernese_toreview_9001",
+        51
+      ],
+      [
+        "bernese_toreview_9001",
+        44
+      ],
+      [
+        "bernese_toreview_9001",
+        42
+      ],
+      [
+        "bernese_toreview_9001",
+        40
+      ],
+      [
+        "bernese_toreview_9001",
+        38
+      ],
+      [
+        "bernese_toreview_9001",
+        36
+      ],
+      [
+        "bernese_toreview_9001",
+        34
+      ],
+      [
+        "bernese_toreview_9001",
+        30
+      ],
+      [
+        "bernese_toreview_9001",
+        28
+      ],
+      [
+        "bernese_toreview_9001",
+        26
+      ],
+      [
+        "bernese_toreview_9001",
+        24
+      ],
+      [
+        "bernese_toreview_9001",
+        22
+      ],
+      [
+        "bernese_toreview_9001",
+        20
+      ],
+      [
+        "bernese_toreview_9001",
+        18
+      ],
+      [
+        "bernese_toreview_9001",
+        16
+      ],
+      [
+        "bernese_toreview_9001",
+        14
+      ],
+      [
+        "bernese_toreview_9001",
+        12
+      ],
+      [
+        "bernese_toreview_9001",
+        10
+      ],
+      [
+        "bernese_toreview_9001",
+        8
+      ],
+      [
+        "bernese_toreview_9001",
+        6
+      ],
+      [
+        "bernese_toreview_9001",
+        4
+      ],
+      [
+        "bernese_toreview_9001",
+        0
+      ]
+    ]
+  },
+  "result": "94 frames at 12 fps, 400x400, ground line y=352",
+  "frames_that_repeat": [
+    30,
+    65
+  ],
+  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+}

@@ -1,0 +1,28 @@
+{
+  "name": "border-collie-wave",
+  "status": "passed",
+  "scores": {
+    "looks_like_original": 5,
+    "did_what_prompt_asked": 5
+  },
+  "note": "Second small edit shrank the raised paw but put pink spots on the other feet, so everything below y=790 comes from wave-before-paw-fix.jpg (40 px blend)",
+  "made": "2026-12-23",
+  "picture": "../poses/border-collie/final/wave.jpg",
+  "input_picture": "../poses/border-collie/wave-before-paw-fix.jpg",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Change only the raised paw: make it much smaller, the same size as the white paws on the ground, white fur with small pink paw pads. Keep everything else in the picture exactly the same.",
+  "negative_prompt": "brown paw, huge paw, human hand, fingers, changed colours, extra legs, ground shadow",
+  "settings_we_chose": {
+    "seed": 7101,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "shiba-cute",
+  "status": "passed",
+  "scores": {
+    "looks_like_original": 4,
+    "did_what_prompt_asked": 5
+  },
+  "note": "Tilt works when ears are described as upright and pointed; mouth differs slightly",
+  "made": "2026-12-23",
+  "picture": "../poses/shiba/final/cute.jpg",
+  "input_picture": "../poses/shiba/final/idle.png",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "The dog now sits on its bottom with its back legs folded and both front paws on the ground. It tilts its head to the side like a curious puppy, so the whole head leans over about 20 degrees. Both ears stay upright, stiff and pointed exactly as in the picture, not folded. Same eyes and same mouth as in the picture. The body stays short, round and chunky, the same length and thickness as in the picture, and the big head stays the same size. Keep the head shape, head size, face, markings and ears of the dog as they are in the picture. Keep all fur colours, markings and the curled tail unchanged from the picture. Exactly four legs in total and one tail. Same cartoon style, shading and outline. Facing right, whole dog visible with space around it. Plain flat bright green background, no shadow on the ground, no text, no props.",
+  "negative_prompt": "long thin body, small head, standing upright like a human, upside down, hanging by the tail, changed colours, different dog, different face, smaller head, human hand, fingers, extra legs, missing legs, extra paws, two tails, facing left, ground shadow, floor, motion lines, speed lines, text, cropped, blurry, photorealistic",
+  "settings_we_chose": {
+    "seed": 7402,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

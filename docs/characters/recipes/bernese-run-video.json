@@ -1,0 +1,102 @@
+{
+  "model": "MiniMax H3, first/last-frame version",
+  "model_files": [
+    "minimax_h3_fl2va_pruned_nvfp4_convrot_int8",
+    "minimax_h3_fl2v_turbo_8step_v1.0 (LoRA, strength 1.0)",
+    "qwen3vl_32b_minimax_h3_nvfp4_awq",
+    "minimax_h3_video_vae_int8_convrot"
+  ],
+  "engine": "ComfyUI; sampler res_multistep, scheduler simple, denoise 1.0",
+  "clip": "768x768, 124 frames, 24 fps, about 60 s to make",
+  "name": "bernese-run-video",
+  "status": "works, waiting for approval",
+  "made": "2026-12-24",
+  "clips": [
+    {
+      "clip": "bernese_run_9001",
+      "first_picture": "run pose on flat pink (236,120,214)",
+      "last_picture": "run pose on flat pink (236,120,214)",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat pink paper backdrop. The dog runs on the spot at a fast steady gallop, its legs stretching out and gathering under the body again and again in an even rhythm, body bouncing lightly, tail streaming behind. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat pink in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9001
+      }
+    }
+  ],
+  "failed_tries": {},
+  "frames_used": {
+    "numbered_from": 0,
+    "list": [
+      [
+        "bernese_run_9001",
+        25
+      ],
+      [
+        "bernese_run_9001",
+        27
+      ],
+      [
+        "bernese_run_9001",
+        29
+      ],
+      [
+        "bernese_run_9001",
+        31
+      ],
+      [
+        "bernese_run_9001",
+        33
+      ],
+      [
+        "bernese_run_9001",
+        35
+      ],
+      [
+        "bernese_run_9001",
+        37
+      ],
+      [
+        "bernese_run_9001",
+        39
+      ],
+      [
+        "bernese_run_9001",
+        41
+      ],
+      [
+        "bernese_run_9001",
+        43
+      ],
+      [
+        "bernese_run_9001",
+        45
+      ],
+      [
+        "bernese_run_9001",
+        47
+      ],
+      [
+        "bernese_run_9001",
+        49
+      ],
+      [
+        "bernese_run_9001",
+        51
+      ],
+      [
+        "bernese_run_9001",
+        53
+      ]
+    ]
+  },
+  "result": "15 frames at 12 fps, 400x400, ground line y=352",
+  "frames_that_repeat": [
+    1,
+    15
+  ],
+  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+}

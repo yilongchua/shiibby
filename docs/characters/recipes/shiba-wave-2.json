@@ -1,0 +1,23 @@
+{
+  "name": "shiba-wave-2",
+  "status": "good pose, but lighter colour and smaller head",
+  "made": "2026-12-23",
+  "picture": "../poses/shiba/wave-2.jpg",
+  "input_picture": "../poses/shiba/idle.png",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Change the pose so the dog is sitting down on its bottom, with its back legs folded and one front paw on the ground, and its other front paw raised high beside its face in a friendly wave with the paw pad showing. Exactly two front legs. Happy expression. Keep exactly the same Shiba Inu character as in the picture: same face, same smug smile, same eyes, same white eyebrow spots and cheeks, same orange colour, same curled tail, same head and body size, same 2D cartoon style, shading and outline. Side three-quarter view facing right. Same position and size in the picture, whole dog visible. Plain flat bright green background, no shadow on the ground, no text, no props.",
+  "negative_prompt": "different dog, different face, different colours, changed proportions, extra legs, missing legs, extra tail, two tails, extra paws, facing left, front view, ground shadow, floor, text, watermark, cropped, blurry, photorealistic",
+  "settings_we_chose": {
+    "seed": 6002,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "shiba-walk-video",
+  "status": "works, waiting for approval",
+  "made": "2026-12-24",
+  "model": "MiniMax H3, first/last-frame version",
+  "model_files": [
+    "minimax_h3_fl2va_pruned_nvfp4_convrot_int8",
+    "minimax_h3_fl2v_turbo_8step_v1.0 (LoRA, strength 1.0)",
+    "qwen3vl_32b_minimax_h3_nvfp4_awq",
+    "minimax_h3_video_vae_int8_convrot"
+  ],
+  "engine": "ComfyUI; sampler res_multistep, scheduler simple, denoise 1.0",
+  "clip": "768x768, 124 frames, 24 fps, about 60 s to make",
+  "clips": [
+    {
+      "clip": "fl3-walk-blue-1",
+      "first_picture": "walk pose on flat blue (110,165,235)",
+      "last_picture": "walk pose on flat blue",
+      "prompt": "A minimalist cartoon sticker animation: one orange and white Shiba Inu on a blank, empty, flat light blue paper backdrop. The Shiba Inu walks on the spot at a relaxed steady pace, its legs stepping in an even natural walking rhythm, with a small bounce in the body. The dog keeps the same look, size and position. The backdrop stays blank, flat light blue in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 8001
+      }
+    }
+  ],
+  "how_the_frames_were_picked": "Source frames 28-48 step 2: one full cycle of 22 source frames (numbered from 0)",
+  "result": "11 frames at 12 fps, 400x400, ground line y=352",
+  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+}

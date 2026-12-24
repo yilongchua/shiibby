@@ -106,6 +106,8 @@ have run for five working days with every outcome explained in the log.
   and "test now" (F6).
 - App integrations in the rule editor, starting with a Chrome profile picker.
   See "App integrations" below.
+- Characters tab with nine built-in characters and user-added ones. See
+  "Characters" below.
 - Activity view and protected-app list (F6).
 - Launch at login (F7).
 - First-run setup that explains each permission, why it is needed and what
@@ -203,9 +205,9 @@ current code would be misleading.
 | Capability | Approach | Status |
 |---|---|---|
 | List profiles by name | Read Chrome's `Local State` file | Tested: all 9 profiles on this Mac have a folder and a name |
-| Open a real profile | Start Chrome with `--profile-directory` and no separate data folder | Needs a trial |
-| Close only that profile | Close its windows through Accessibility, identifying them by the profile name in the window title | Needs a trial; the main risk |
-| Undo a close | Reopen the profile; restoring its tabs depends on Chrome | Needs a trial |
+| Open a real profile | Start Chrome with `--profile-directory` and no separate data folder | Tested twice with a spare profile: works |
+| Close only that profile | Close its windows through Accessibility, identifying them by the profile name in the window title | Tested twice: only the spare window closed, the other 4 stayed open. 1 of 4 existing windows could not be matched |
+| Undo a close | Reopen the profile; restoring its tabs depends on Chrome | Reopening works; tab restore not tested |
 
 Real profiles share one Chrome process, so quitting the process would close
 all of them. Rules must never do that for a profile. If windows cannot be
@@ -215,14 +217,69 @@ separate-Chrome method can stay as an "isolated" option.
 Store the profile folder as the identifier and the name for display only,
 since people rename profiles. If a profile is deleted, pause the rule.
 
-**Order:** trial first, then the picker with open rules, then close rules once
-the trial shows they are safe.
+**Trial result (2026-12-23):** feasible with real profiles. Before close rules
+ship:
+
+- Find out why one window did not match. Likely causes are a title that combines
+  the profile and account names, or an Incognito window; neither is confirmed.
+- A new profile was not in Chrome's list straight after opening but was there
+  on the next check, so retry the match before giving up.
+- Test several windows per profile, minimised and full-screen windows, windows
+  on other desktops, pages that ask before closing, and Chrome in other languages.
+- Report a close as done only after confirming no window of that profile is left.
+- Closing needs Accessibility; opening does not.
+
+**Order:** the picker with open rules, then close rules once the checks above pass.
 
 ### Other candidates
 
 Choose these from what the five users ask for. Each needs its own feasibility
 check: other Chromium browsers (likely to reuse the Chrome work), opening a
 specific Slack workspace, or opening a chosen file, folder or web page with a rule.
+
+## Characters
+
+**Goal (requested 2026-12-23):** a Characters tab in Settings where the user
+picks from about nine characters or adds their own.
+
+**Today:** there are two "skins", but both are the same dog in different colours.
+The dog is drawn by code, not from image files, and has 12 visible animations
+(idle, walk, run, jump, wave and so on). The skin picker sits in the Behavior tab
+and moves to the new tab.
+
+**The tab:** a grid of characters with a moving preview and name. Clicking one
+shows it on the desktop straight away. An "Add character" tile comes last.
+Added characters can be renamed or removed; built-in ones cannot.
+
+### Built-in characters
+
+Each of the nine is fully animated with AI-made artwork (Qwen image models and
+MiniMax H3), not drawn in code. There are 12 motions per character, so 108
+finished motion files. `character-assets.md` has the style rules, the motion
+list, the files and the licence question that must be settled before sharing.
+
+Designed so far: Shiba Inu, Bernese Mountain Dog, Border Collie and two original
+rabbits. See the [designs, prompts and reference links](character-assets.md#reference-links).
+
+### Adding a character
+
+1. **First version: one picture.** The user picks a PNG with a transparent
+   background. The app moves that one picture: bob, tilt, bounce, squash and
+   flip. It cannot move legs or blink. Before saving, the user sees a preview and
+   can adjust size, feet position and facing direction.
+2. **Later: a full character.** A folder with separate frames for each animation,
+   falling back to the idle picture for any that are missing.
+
+- Accept image files only, limit file size and dimensions, and store a copy in
+  shiibby's own data folder so moving the original does not break it.
+- If a character is missing or damaged, show Shiibby and say why.
+- Fit the clickable area to the picture instead of the dog's fixed area.
+- Added characters stay on that Mac and survive updates.
+- Dog jokes and the dog menu-bar icon need neutral or per-character versions.
+
+**Order:** pilot one character with three motions, support image-based characters
+in the app, then the tab, the remaining artwork and "Add character". Start after the
+reliability fixes, which also change Settings. Measure CPU use for each character.
 
 ### Later
 
@@ -245,7 +302,7 @@ Keychain-stored keys, calendar awareness, shared rule templates and managed depl
 | Is chat in the first release? | Yes, but off until the user enters a server address |
 | Pay for Apple Developer Program membership? | Yes, before the first version is shared |
 | Keep the GitHub repository public? | Your call; updates are simplest if it stays public. The private address stays in git history even after it is removed from the files |
-| Which Chrome close behaviour? | Real profiles if the trial passes, otherwise isolated |
+| Which Chrome close behaviour? | Real profiles, skipping any window that cannot be matched |
 
 If colleagues use it on managed Macs, involve IT early. The app monitors
 keyboard activity and asks for Accessibility access, so it will probably need

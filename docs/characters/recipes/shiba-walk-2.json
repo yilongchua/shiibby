@@ -1,0 +1,23 @@
+{
+  "name": "shiba-walk-2",
+  "status": "good",
+  "made": "2026-12-23",
+  "picture": "../poses/shiba/walk-2.jpg",
+  "input_picture": "../poses/shiba/idle.png",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Change only the legs so the dog is in the middle of a relaxed walking step to the right: the front leg nearest to us reaches forward with the paw just touching the ground, the other front leg points backward, the back leg nearest to us pushes backward, and the other back leg steps forward. All four legs clearly visible. The body stays level. Keep exactly the same Shiba Inu character as in the picture: same face, same smug smile, same eyes, same white eyebrow spots and cheeks, same orange colour, same curled tail, same head and body size, same 2D cartoon style, shading and outline. Side three-quarter view facing right. Same position and size in the picture, whole dog visible. Plain flat bright green background, no shadow on the ground, no text, no props.",
+  "negative_prompt": "different dog, different face, different colours, changed proportions, extra legs, missing legs, extra tail, two tails, extra paws, facing left, front view, ground shadow, floor, text, watermark, cropped, blurry, photorealistic",
+  "settings_we_chose": {
+    "seed": 6002,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

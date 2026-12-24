@@ -1,0 +1,102 @@
+{
+  "model": "MiniMax H3, first/last-frame version",
+  "model_files": [
+    "minimax_h3_fl2va_pruned_nvfp4_convrot_int8",
+    "minimax_h3_fl2v_turbo_8step_v1.0 (LoRA, strength 1.0)",
+    "qwen3vl_32b_minimax_h3_nvfp4_awq",
+    "minimax_h3_video_vae_int8_convrot"
+  ],
+  "engine": "ComfyUI; sampler res_multistep, scheduler simple, denoise 1.0",
+  "clip": "768x768, 124 frames, 24 fps, about 60 s to make",
+  "name": "shiba-falling-video",
+  "status": "works, waiting for approval",
+  "made": "2026-12-24",
+  "clips": [
+    {
+      "clip": "shiba_falling_9001",
+      "first_picture": "falling pose on flat blue (110,165,235)",
+      "last_picture": "falling pose on flat blue (110,165,235)",
+      "prompt": "A minimalist cartoon sticker animation: one orange and white Shiba Inu on a blank, empty, flat light blue paper backdrop. The dog falls through the air, its four legs paddling quickly in a small panic, ears and tail fluttering upward, eyes wide open. It stays in the centre of the picture, in the air. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat light blue in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9001
+      }
+    }
+  ],
+  "failed_tries": {},
+  "frames_used": {
+    "numbered_from": 0,
+    "list": [
+      [
+        "shiba_falling_9001",
+        14
+      ],
+      [
+        "shiba_falling_9001",
+        16
+      ],
+      [
+        "shiba_falling_9001",
+        18
+      ],
+      [
+        "shiba_falling_9001",
+        20
+      ],
+      [
+        "shiba_falling_9001",
+        22
+      ],
+      [
+        "shiba_falling_9001",
+        24
+      ],
+      [
+        "shiba_falling_9001",
+        26
+      ],
+      [
+        "shiba_falling_9001",
+        28
+      ],
+      [
+        "shiba_falling_9001",
+        30
+      ],
+      [
+        "shiba_falling_9001",
+        32
+      ],
+      [
+        "shiba_falling_9001",
+        34
+      ],
+      [
+        "shiba_falling_9001",
+        36
+      ],
+      [
+        "shiba_falling_9001",
+        38
+      ],
+      [
+        "shiba_falling_9001",
+        40
+      ],
+      [
+        "shiba_falling_9001",
+        42
+      ]
+    ]
+  },
+  "result": "15 frames at 12 fps, 400x400, ground line y=352",
+  "frames_that_repeat": [
+    1,
+    15
+  ],
+  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+}

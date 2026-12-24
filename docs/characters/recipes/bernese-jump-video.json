@@ -1,0 +1,151 @@
+{
+  "model": "MiniMax H3, first/last-frame version",
+  "model_files": [
+    "minimax_h3_fl2va_pruned_nvfp4_convrot_int8",
+    "minimax_h3_fl2v_turbo_8step_v1.0 (LoRA, strength 1.0)",
+    "qwen3vl_32b_minimax_h3_nvfp4_awq",
+    "minimax_h3_video_vae_int8_convrot"
+  ],
+  "engine": "ComfyUI; sampler res_multistep, scheduler simple, denoise 1.0",
+  "clip": "768x768, 124 frames, 24 fps, about 60 s to make",
+  "name": "bernese-jump-video",
+  "status": "works, waiting for approval",
+  "made": "2026-12-24",
+  "clips": [
+    {
+      "clip": "bernese_jump_9001",
+      "first_picture": "idle pose on flat pink (236,120,214)",
+      "last_picture": "jump pose on flat pink (236,120,214)",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Bernese Mountain Dog on a blank, empty, flat pink paper backdrop. The standing dog crouches down low, then springs up and tucks its legs under its body in a happy little jump, and stays tucked in the air. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat pink in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9001
+      }
+    }
+  ],
+  "failed_tries": {},
+  "frames_used": {
+    "numbered_from": 0,
+    "list": [
+      [
+        "bernese_jump_9001",
+        0
+      ],
+      [
+        "bernese_jump_9001",
+        18
+      ],
+      [
+        "bernese_jump_9001",
+        22
+      ],
+      [
+        "bernese_jump_9001",
+        24
+      ],
+      [
+        "bernese_jump_9001",
+        26
+      ],
+      [
+        "bernese_jump_9001",
+        30
+      ],
+      [
+        "bernese_jump_9001",
+        44
+      ],
+      [
+        "bernese_jump_9001",
+        46
+      ],
+      [
+        "bernese_jump_9001",
+        48
+      ],
+      [
+        "bernese_jump_9001",
+        52
+      ],
+      [
+        "bernese_jump_9001",
+        58
+      ],
+      [
+        "bernese_jump_9001",
+        70
+      ],
+      [
+        "bernese_jump_9001",
+        90
+      ],
+      [
+        "bernese_jump_9001",
+        92
+      ],
+      [
+        "bernese_jump_9001",
+        94
+      ],
+      [
+        "bernese_jump_9001",
+        90
+      ],
+      [
+        "bernese_jump_9001",
+        70
+      ],
+      [
+        "bernese_jump_9001",
+        58
+      ],
+      [
+        "bernese_jump_9001",
+        52
+      ],
+      [
+        "bernese_jump_9001",
+        48
+      ],
+      [
+        "bernese_jump_9001",
+        46
+      ],
+      [
+        "bernese_jump_9001",
+        44
+      ],
+      [
+        "bernese_jump_9001",
+        30
+      ],
+      [
+        "bernese_jump_9001",
+        26
+      ],
+      [
+        "bernese_jump_9001",
+        24
+      ],
+      [
+        "bernese_jump_9001",
+        22
+      ],
+      [
+        "bernese_jump_9001",
+        18
+      ],
+      [
+        "bernese_jump_9001",
+        0
+      ]
+    ]
+  },
+  "result": "28 frames at 12 fps, 400x400, ground line y=352",
+  "frames_that_repeat": null,
+  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+}

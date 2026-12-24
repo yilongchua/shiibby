@@ -1,0 +1,24 @@
+{
+  "name": "bernese-v2-1",
+  "status": "not chosen: head too big",
+  "made": "2026-12-23",
+  "picture": "../tests/bernese-v2-1.jpg",
+  "model": "Qwen-Image-2512",
+  "model_files": "lmsys/qwen-image-2512-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang@sha256:f832b5c39559c9caa900b22ad37c76fcce66470676855c42052102c537812f1f",
+  "performance_mode": "speed",
+  "prompt": "Original chibi cartoon Bernese Mountain Dog, very big chunky round head with wide full cheeks, head as large as the body, big soft muzzle, heavy sturdy compact round body, short thick legs, big paws, fluffy jet black coat with soft blue-grey highlights, rust-brown eyebrows, rust-brown cheeks and rust-brown on the legs, wide white stripe down the face, white muzzle, fluffy white chest, white paws, large triangular ears hanging flat down the sides of the head, one bushy tail hanging low, large dark brown eyes, both eyes open, gentle sleepy smile. Clean modern 2D animation style, simple smooth rounded shapes, flat colours with soft cel shading and a gentle 3D feel, light from the upper left, smooth fur drawn as solid shapes with no individual hairs, thin darker-coloured outline. Standing on all four legs, full body, side three-quarter view facing right, head on the right side of the picture, centred with empty space around it. Plain solid flat bright green background, no shadow under the dog, no floor, no text, no props, no collar.",
+  "negative_prompt": "small head, slim, thin, long legs, realistic proportions, upright ears, pricked ears, winking, closed eyes, photorealistic, plastic 3D render, ground shadow, drop shadow, ellipse under feet, floor, gradient background, text, watermark, clothes, accessories, multiple animals, two tails, extra tail, extra legs, cropped, facing left, detailed fur texture, individual hair strokes, painterly, blurry",
+  "settings_we_chose": {
+    "size": "1024x1024",
+    "seed": 4001
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 50,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null,
+    "images_per_prompt": 1
+  }
+}

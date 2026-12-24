@@ -1,0 +1,408 @@
+{
+  "model": "MiniMax H3, first/last-frame version",
+  "model_files": [
+    "minimax_h3_fl2va_pruned_nvfp4_convrot_int8",
+    "minimax_h3_fl2v_turbo_8step_v1.0 (LoRA, strength 1.0)",
+    "qwen3vl_32b_minimax_h3_nvfp4_awq",
+    "minimax_h3_video_vae_int8_convrot"
+  ],
+  "engine": "ComfyUI; sampler res_multistep, scheduler simple, denoise 1.0",
+  "clip": "768x768, 124 frames, 24 fps, about 60 s to make",
+  "name": "border-collie-review-video",
+  "status": "works, waiting for approval",
+  "made": "2026-12-24",
+  "clips": [
+    {
+      "clip": "border-collie_toreview_9001",
+      "first_picture": "idle pose on flat pink (236,120,214)",
+      "last_picture": "review pose on flat pink (236,120,214)",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Border Collie on a blank, empty, flat pink paper backdrop. The standing dog sits down smoothly, then lowers its head and looks down at the ground in front of it. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat pink in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9001
+      }
+    },
+    {
+      "clip": "border-collie_review_9001",
+      "first_picture": "review pose on flat pink (236,120,214)",
+      "last_picture": "review pose on flat pink (236,120,214)",
+      "prompt": "A minimalist cartoon sticker animation: one black, white and brown Border Collie on a blank, empty, flat pink paper backdrop. The sitting dog quietly reads something on the ground in front of it: its half-closed eyes move slowly from left to right and back, its head follows a little, and it gives one small nod. The body stays seated. The dog keeps the same look, size and position, with exactly four legs and one tail. The backdrop stays blank, flat pink in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 9001
+      }
+    }
+  ],
+  "failed_tries": {},
+  "frames_used": {
+    "numbered_from": 0,
+    "list": [
+      [
+        "border-collie_toreview_9001",
+        0
+      ],
+      [
+        "border-collie_toreview_9001",
+        4
+      ],
+      [
+        "border-collie_toreview_9001",
+        6
+      ],
+      [
+        "border-collie_toreview_9001",
+        9
+      ],
+      [
+        "border-collie_toreview_9001",
+        12
+      ],
+      [
+        "border-collie_toreview_9001",
+        14
+      ],
+      [
+        "border-collie_toreview_9001",
+        17
+      ],
+      [
+        "border-collie_toreview_9001",
+        23
+      ],
+      [
+        "border-collie_toreview_9001",
+        26
+      ],
+      [
+        "border-collie_toreview_9001",
+        28
+      ],
+      [
+        "border-collie_toreview_9001",
+        30
+      ],
+      [
+        "border-collie_toreview_9001",
+        32
+      ],
+      [
+        "border-collie_toreview_9001",
+        34
+      ],
+      [
+        "border-collie_toreview_9001",
+        36
+      ],
+      [
+        "border-collie_toreview_9001",
+        38
+      ],
+      [
+        "border-collie_toreview_9001",
+        40
+      ],
+      [
+        "border-collie_toreview_9001",
+        42
+      ],
+      [
+        "border-collie_toreview_9001",
+        44
+      ],
+      [
+        "border-collie_toreview_9001",
+        46
+      ],
+      [
+        "border-collie_toreview_9001",
+        48
+      ],
+      [
+        "border-collie_toreview_9001",
+        56
+      ],
+      [
+        "border-collie_toreview_9001",
+        66
+      ],
+      [
+        "border-collie_toreview_9001",
+        77
+      ],
+      [
+        "border-collie_toreview_9001",
+        79
+      ],
+      [
+        "border-collie_toreview_9001",
+        81
+      ],
+      [
+        "border-collie_toreview_9001",
+        83
+      ],
+      [
+        "border-collie_toreview_9001",
+        85
+      ],
+      [
+        "border-collie_toreview_9001",
+        87
+      ],
+      [
+        "border-collie_toreview_9001",
+        89
+      ],
+      [
+        "border-collie_toreview_9001",
+        91
+      ],
+      [
+        "border-collie_review_9001",
+        2
+      ],
+      [
+        "border-collie_review_9001",
+        5
+      ],
+      [
+        "border-collie_review_9001",
+        8
+      ],
+      [
+        "border-collie_review_9001",
+        11
+      ],
+      [
+        "border-collie_review_9001",
+        14
+      ],
+      [
+        "border-collie_review_9001",
+        17
+      ],
+      [
+        "border-collie_review_9001",
+        20
+      ],
+      [
+        "border-collie_review_9001",
+        23
+      ],
+      [
+        "border-collie_review_9001",
+        26
+      ],
+      [
+        "border-collie_review_9001",
+        29
+      ],
+      [
+        "border-collie_review_9001",
+        32
+      ],
+      [
+        "border-collie_review_9001",
+        35
+      ],
+      [
+        "border-collie_review_9001",
+        38
+      ],
+      [
+        "border-collie_review_9001",
+        41
+      ],
+      [
+        "border-collie_review_9001",
+        44
+      ],
+      [
+        "border-collie_review_9001",
+        47
+      ],
+      [
+        "border-collie_review_9001",
+        50
+      ],
+      [
+        "border-collie_review_9001",
+        53
+      ],
+      [
+        "border-collie_review_9001",
+        56
+      ],
+      [
+        "border-collie_review_9001",
+        59
+      ],
+      [
+        "border-collie_review_9001",
+        62
+      ],
+      [
+        "border-collie_review_9001",
+        65
+      ],
+      [
+        "border-collie_review_9001",
+        68
+      ],
+      [
+        "border-collie_review_9001",
+        71
+      ],
+      [
+        "border-collie_review_9001",
+        74
+      ],
+      [
+        "border-collie_review_9001",
+        77
+      ],
+      [
+        "border-collie_review_9001",
+        80
+      ],
+      [
+        "border-collie_review_9001",
+        83
+      ],
+      [
+        "border-collie_toreview_9001",
+        91
+      ],
+      [
+        "border-collie_toreview_9001",
+        89
+      ],
+      [
+        "border-collie_toreview_9001",
+        87
+      ],
+      [
+        "border-collie_toreview_9001",
+        85
+      ],
+      [
+        "border-collie_toreview_9001",
+        83
+      ],
+      [
+        "border-collie_toreview_9001",
+        81
+      ],
+      [
+        "border-collie_toreview_9001",
+        79
+      ],
+      [
+        "border-collie_toreview_9001",
+        77
+      ],
+      [
+        "border-collie_toreview_9001",
+        66
+      ],
+      [
+        "border-collie_toreview_9001",
+        56
+      ],
+      [
+        "border-collie_toreview_9001",
+        48
+      ],
+      [
+        "border-collie_toreview_9001",
+        46
+      ],
+      [
+        "border-collie_toreview_9001",
+        44
+      ],
+      [
+        "border-collie_toreview_9001",
+        42
+      ],
+      [
+        "border-collie_toreview_9001",
+        40
+      ],
+      [
+        "border-collie_toreview_9001",
+        38
+      ],
+      [
+        "border-collie_toreview_9001",
+        36
+      ],
+      [
+        "border-collie_toreview_9001",
+        34
+      ],
+      [
+        "border-collie_toreview_9001",
+        32
+      ],
+      [
+        "border-collie_toreview_9001",
+        30
+      ],
+      [
+        "border-collie_toreview_9001",
+        28
+      ],
+      [
+        "border-collie_toreview_9001",
+        26
+      ],
+      [
+        "border-collie_toreview_9001",
+        23
+      ],
+      [
+        "border-collie_toreview_9001",
+        17
+      ],
+      [
+        "border-collie_toreview_9001",
+        14
+      ],
+      [
+        "border-collie_toreview_9001",
+        12
+      ],
+      [
+        "border-collie_toreview_9001",
+        9
+      ],
+      [
+        "border-collie_toreview_9001",
+        6
+      ],
+      [
+        "border-collie_toreview_9001",
+        4
+      ],
+      [
+        "border-collie_toreview_9001",
+        0
+      ]
+    ]
+  },
+  "result": "88 frames at 12 fps, 400x400, ground line y=352",
+  "frames_that_repeat": [
+    31,
+    58
+  ],
+  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+}

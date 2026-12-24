@@ -9,7 +9,7 @@ Priorities map to roadmap milestones: **P1** = M1/M2 (the pet exists and behaves
 |---|---|---|
 | REQ-PET-01 | P1 | shiibby renders as a transparent, borderless overlay window (one per screen). Floating level, never activates or steals focus, visible on all Spaces and alongside fullscreen apps. |
 | REQ-PET-02 | P1 | 60 fps animation loop driven by a monotonic clock. Frames from a sprite atlas or procedural drawing. Supports horizontal flip and smooth scale transitions (1.0×–1.5×). |
-| REQ-PET-03 | P3 | Skin system: ≥2 switchable skins; a skin = sprite atlas + animation table (row / frames / fps per behavior). |
+| REQ-PET-03 | P3 | Skin system: ≥2 switchable skins, chosen in Settings ▸ Pet from moving previews. Clicking one changes the pet at once and saves only that choice. A skin is drawn in code, or is a folder of picture frames + `motions.json` (frames / fps per behavior). Pets with missing or damaged artwork are not offered; if the saved pet is unavailable, the first pet is shown and the tab says so. The code-drawn Shiibby only appears in a copy with no artwork. |
 | REQ-PET-04 | P2 | Home-screen selection: with multiple displays the pet's home screen is the **Built-in Display**; with a single display, that display. `NSScreen.main` must not be used for home selection (it follows the key window / menu bar and can land on an external display). Dragging re-anchors the pet to the screen its feet land on (§4 v0 slice). |
 
 ## B. Behavior

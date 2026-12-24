@@ -1,0 +1,28 @@
+{
+  "name": "border-collie-cute",
+  "status": "passed",
+  "scores": {
+    "looks_like_original": 4,
+    "did_what_prompt_asked": 5
+  },
+  "note": "Prompts alone did not tilt the head. A sitting pose had its head rotated by hand (18 degrees to the right), then this edit tidied the join. Outline slightly heavier than the original",
+  "made": "2026-12-23",
+  "picture": "../poses/border-collie/final/cute.jpg",
+  "input_picture": "../poses/border-collie/cute-rotated-before-tidy.jpg",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Clean up the outline of the neck and the back of the head so the head joins the body smoothly, with natural fluffy fur and one continuous dark outline. Keep the tilted angle of the head, the face, ears, body, colours, paws and tail exactly the same. Plain flat bright green background.",
+  "negative_prompt": "straight head, changed colours, different face, extra legs, blurry edges, ground shadow",
+  "settings_we_chose": {
+    "seed": 7802,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "bernese-wave",
+  "status": "passed",
+  "scores": {
+    "looks_like_original": 5,
+    "did_what_prompt_asked": 5
+  },
+  "note": "Second small edit to turn the raised paw white",
+  "made": "2026-12-23",
+  "picture": "../poses/bernese/final/wave.jpg",
+  "input_picture": "../poses/bernese/wave-before-paw-fix.jpg",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Change only the raised paw: make the paw white fur with small pink paw pads, matching the white paws on the ground. The leg below the paw stays brown and black. Keep everything else in the picture exactly the same.",
+  "negative_prompt": "brown paw, huge paw, human hand, fingers, changed colours, extra legs, ground shadow",
+  "settings_we_chose": {
+    "seed": 7101,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

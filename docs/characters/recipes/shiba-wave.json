@@ -1,0 +1,28 @@
+{
+  "name": "shiba-wave",
+  "status": "passed",
+  "scores": {
+    "looks_like_original": 5,
+    "did_what_prompt_asked": 5
+  },
+  "note": "Second small edit on wave-6 to turn the brown paw white",
+  "made": "2026-12-23",
+  "picture": "../poses/shiba/final/wave.jpg",
+  "input_picture": "../poses/shiba/wave-6.jpg",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Change only the raised paw: make it white fur with small pink paw pads, a little smaller, matching the white paws on the ground. Keep everything else in the picture exactly the same.",
+  "negative_prompt": "brown paw, human hand, fingers, changed colours, extra legs, ground shadow",
+  "settings_we_chose": {
+    "seed": 7102,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

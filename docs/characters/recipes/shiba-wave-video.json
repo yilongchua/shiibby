@@ -1,0 +1,47 @@
+{
+  "name": "shiba-wave-video",
+  "status": "works, waiting for approval",
+  "made": "2026-12-24",
+  "model": "MiniMax H3, first/last-frame version",
+  "model_files": [
+    "minimax_h3_fl2va_pruned_nvfp4_convrot_int8",
+    "minimax_h3_fl2v_turbo_8step_v1.0 (LoRA, strength 1.0)",
+    "qwen3vl_32b_minimax_h3_nvfp4_awq",
+    "minimax_h3_video_vae_int8_convrot"
+  ],
+  "engine": "ComfyUI; sampler res_multistep, scheduler simple, denoise 1.0",
+  "clip": "768x768, 124 frames, 24 fps, about 60 s to make",
+  "clips": [
+    {
+      "clip": "fl4-sit-blue-1",
+      "first_picture": "idle pose on flat blue (110,165,235)",
+      "last_picture": "wave pose on flat blue",
+      "prompt": "A minimalist cartoon sticker animation: one orange and white Shiba Inu on a blank, empty, flat light blue paper backdrop. The standing Shiba Inu sits down smoothly, then lifts its far front paw up beside its face, showing pink paw pads, and holds it there. The dog keeps the same look, size and position. The backdrop stays blank, flat light blue in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 8001
+      }
+    },
+    {
+      "clip": "fl3-wave-blue-1",
+      "first_picture": "wave pose on flat blue (110,165,235)",
+      "last_picture": "wave pose on flat blue",
+      "prompt": "A minimalist cartoon sticker animation: one orange and white Shiba Inu on a blank, empty, flat light blue paper backdrop. The sitting Shiba Inu waves its raised front paw from side to side in a friendly way, again and again, beside its face without covering it. The body stays seated. The dog keeps the same look, size and position. The backdrop stays blank, flat light blue in every frame. Fixed camera, one continuous shot.",
+      "settings_we_chose": {
+        "mode": "first_last_frame",
+        "seconds": 5,
+        "width": 768,
+        "height": 768,
+        "steps": 8,
+        "seed": 8001
+      }
+    }
+  ],
+  "how_the_frames_were_picked": "Sit clip frames 16,20,24,27,30,33,36,40,46,50,54,58,62; wave clip frames 5-62 step 3 (two waves); sit frames again in reverse (numbered from 0)",
+  "result": "46 frames at 12 fps, 400x400, ground line y=352",
+  "output": "Kept in artwork-h3/, outside git, because of the H3 licence"
+}

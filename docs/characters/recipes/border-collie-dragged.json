@@ -1,0 +1,28 @@
+{
+  "name": "border-collie-dragged",
+  "status": "passed",
+  "scores": {
+    "looks_like_original": 4,
+    "did_what_prompt_asked": 5
+  },
+  "note": "Limp dangling legs; drawn slightly smaller than the original",
+  "made": "2026-12-23",
+  "picture": "../poses/border-collie/final/dragged.jpg",
+  "input_picture": "../poses/border-collie/final/idle.png",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Change only the legs and eyes: the dog is being held up in the air by its back. All four legs hang down loosely and limp, slightly apart, with relaxed drooping paws pointing straight down like a puppy that has just been picked up. Its paws do not touch anything and there is empty space below them. Slightly worried wide open eyes, mouth closed. No hand and no person. The body stays short, round and chunky, the same length and thickness as in the picture, and the big head stays the same size. Keep the head shape, head size, face, markings and ears of the dog as they are in the picture. Keep all fur colours, markings and the fluffy tail with its tip unchanged from the picture. Exactly four legs in total and one tail. Same cartoon style, shading and outline. Facing right, whole dog visible with space around it. Plain flat bright green background, no shadow on the ground, no text, no props.",
+  "negative_prompt": "long thin body, small head, standing upright like a human, upside down, hanging by the tail, changed colours, different dog, different face, smaller head, human hand, fingers, extra legs, missing legs, extra paws, two tails, facing left, ground shadow, floor, motion lines, speed lines, text, cropped, blurry, photorealistic",
+  "settings_we_chose": {
+    "seed": 7403,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

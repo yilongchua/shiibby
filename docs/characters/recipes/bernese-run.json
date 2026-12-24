@@ -1,0 +1,28 @@
+{
+  "name": "bernese-run",
+  "status": "passed",
+  "scores": {
+    "looks_like_original": 5,
+    "did_what_prompt_asked": 5
+  },
+  "note": "All paws off the ground",
+  "made": "2026-12-23",
+  "picture": "../poses/bernese/final/run.jpg",
+  "input_picture": "../poses/bernese/final/idle.png",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Change only the legs: the dog is bounding along in a run, both front legs reaching forward and both back legs pushed out behind, all four paws off the ground with empty space below them. Same expression. The body stays short, round and chunky, the same length and thickness as in the picture, and the big head stays the same size. Keep the head shape, head size, face, markings and ears of the dog as they are in the picture. Keep all fur colours, markings and the bushy hanging tail unchanged from the picture. Exactly four legs in total and one tail. Same cartoon style, shading and outline. Facing right, whole dog visible with space around it. Plain flat bright green background, no shadow on the ground, no text, no props.",
+  "negative_prompt": "long thin body, small head, standing upright like a human, upside down, hanging by the tail, changed colours, different dog, different face, smaller head, human hand, fingers, extra legs, missing legs, extra paws, two tails, facing left, ground shadow, floor, motion lines, speed lines, text, cropped, blurry, photorealistic",
+  "settings_we_chose": {
+    "seed": 7502,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "shiba-wave-6",
+  "status": "good, recommended; paw colour to fix",
+  "made": "2026-12-23",
+  "picture": "../poses/shiba/wave-6.jpg",
+  "input_picture": "../poses/shiba/idle.png",
+  "model": "Qwen-Image-Edit-2511",
+  "model_files": "lmsys/qwen-image-edit-2511-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang:latest",
+  "prompt": "Change only the body pose: the dog now sits on its bottom with its back legs folded and one front leg straight with its paw on the ground, and lifts its other front leg to wave with a round furry dog paw beside its cheek. The raised paw is the same short rounded paw as the others, with small toes. Keep the head, face, expression, ears and head size exactly as they are in the picture. Keep all fur colours, markings and the curled tail unchanged from the picture. Exactly two front legs. Same cartoon style, shading and outline. Facing right, whole dog visible. Plain flat bright green background, no shadow on the ground.",
+  "negative_prompt": "human hand, fingers, human arm, changed colours, closed eyes, open mouth, blush, smaller head, different face, extra legs, extra paws, two tails, facing left, front view, ground shadow, floor, text, cropped, blurry, photorealistic",
+  "settings_we_chose": {
+    "seed": 6006,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 40,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null
+  }
+}

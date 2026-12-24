@@ -1,0 +1,24 @@
+{
+  "name": "collie-v2-1",
+  "status": "good, not chosen",
+  "made": "2026-12-23",
+  "picture": "../tests/collie-v2-1.jpg",
+  "model": "Qwen-Image-2512",
+  "model_files": "lmsys/qwen-image-2512-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang@sha256:f832b5c39559c9caa900b22ad37c76fcce66470676855c42052102c537812f1f",
+  "performance_mode": "speed",
+  "prompt": "Original chibi cartoon tricolour Border Collie dog, very big chunky round head with wide full cheeks, head as large as the body, small sturdy compact body, short thick legs, fluffy black coat with soft blue-grey highlights, warm brown eyebrows, brown cheeks and brown on the legs, white stripe down the face, white muzzle, fluffy white chest, white paws, half-upright ears with folded tips, one fluffy tail with a white tip, large bright brown eyes, happy eager smile. Clean modern 2D animation style, simple smooth rounded shapes, flat colours with soft cel shading and a gentle 3D feel, light from the upper left, smooth fur drawn as solid shapes with no individual hairs, thin darker-coloured outline. Standing on all four legs, full body, side three-quarter view facing right, head on the right side of the picture, centred with empty space around it. Plain solid flat bright green background, no shadow under the dog, no floor, no text, no props, no collar.",
+  "negative_prompt": "small head, slim, thin, long legs, realistic proportions, photorealistic, plastic 3D render, ground shadow, drop shadow, ellipse under feet, floor, gradient background, text, watermark, clothes, accessories, multiple animals, two tails, extra tail, extra legs, cropped, facing left, detailed fur texture, individual hair strokes, painterly, blurry",
+  "settings_we_chose": {
+    "size": "1024x1024",
+    "seed": 3001
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 50,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null,
+    "images_per_prompt": 1
+  }
+}

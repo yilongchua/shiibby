@@ -1,0 +1,24 @@
+{
+  "name": "bernese-1",
+  "status": "chosen",
+  "made": "2026-12-23",
+  "picture": "../tests/bernese-1.jpg",
+  "model": "Qwen-Image-2512",
+  "model_files": "lmsys/qwen-image-2512-modelopt-nvfp4-sglang",
+  "engine": "SGLang",
+  "engine_image": "lmsysorg/sglang@sha256:f832b5c39559c9caa900b22ad37c76fcce66470676855c42052102c537812f1f",
+  "performance_mode": "speed",
+  "prompt": "Original 2D animated cartoon Bernese Mountain Dog, large broad heavy body, long silky jet black coat with blue-grey highlights, rust-brown eyebrows, cheeks and legs, white stripe down the face, white chest and paws, triangular ears hanging flat, bushy tail hanging low, gentle sleepy expression. Clean modern 2D animation style, simple smooth shapes, flat colours with soft cel shading and a gentle 3D feel, smooth fur drawn as solid shapes with no individual hairs, light from the upper left, thin darker-coloured outline. Big head, small body, about 2.5 heads tall, large expressive eyes, simple paws. Full body, standing on all four legs, side three-quarter view facing right, feet on one level line, centred with empty space around it. Plain solid bright green background, no ground shadow, no floor, no text, no props, no collar.",
+  "negative_prompt": "photorealistic, plastic 3D render, ground shadow, floor, gradient background, text, watermark, clothes, accessories, multiple animals, cropped, facing left, extra legs, blurry, detailed fur texture, individual hair strokes, painterly, sketchy, brush texture, realistic",
+  "settings_we_chose": {
+    "seed": 1000,
+    "size": "1024x1024"
+  },
+  "server_defaults_used": {
+    "num_inference_steps": 50,
+    "guidance_scale": 4.0,
+    "embedded_guidance_scale": 6.0,
+    "flow_shift": null,
+    "images_per_prompt": 1
+  }
+}
